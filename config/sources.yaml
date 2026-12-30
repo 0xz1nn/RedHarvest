@@ -1,10 +1,10 @@
 # =============================================================================
-# Neti — layered source framework
+# RedHarvest - layered source framework
 # =============================================================================
 # LAYER 1 — CORE SEEDS (must-have, first to crawl)
-#   github.seed_repos, rss.feeds, x.accounts, cve.exploitdb
+#   github.seed_repos, rss.feeds, cve.exploitdb
 #   Seed repos are crawled for embedded links/references, not emitted as items.
-#   Seed RSS/X accounts are crawled directly.
+#   Seed RSS feeds are crawled directly.
 #
 # LAYER 2 — AUTOMATIC DISCOVERY (scalable, bounded)
 #   github.query_templates, github.code_search
@@ -220,32 +220,6 @@ web_index:
                      "archive.org", "archive.is", "feedburner.com", "doubleclick.net", "gstatic.com"]
 
 # -----------------------------------------------------------------------------
-# X / TWITTER — researcher-focused; NOT a hard dependency
-# -----------------------------------------------------------------------------
-# Provider chain: "auto" uses bearer_token (official API v2) if present, else
-# rsshub_base if present, else the public syndication timeline (best effort).
-# The collector is disabled by default (see config/plugins.yaml): X often walls
-# scraping, and disabled X must never affect GitHub / RSS / CVE.
-x:
-  accounts:
-    - "s3cur3th1ssh1t"
-    - "MDSecLabs"
-    - "SpecterOps"
-    - "OutflankNL"
-    - "vxunderground"
-    - "executemalware"
-    - "powershellcode"
-    - "Arkbird_SOLG"
-    - "JAMESWT_MHT"
-  provider: "auto"                 # auto | api | rsshub | syndication
-  bearer_token: "${X_BEARER_TOKEN}"   # optional: X API v2 bearer token
-  rsshub_base: "${X_RSSHUB_BASE}"     # optional: e.g. https://rsshub.app
-  timeout: 15
-  request_delay_seconds: 1.2
-  max_results_per_account: 10
-  syndication_max_pages: 1
-
-# -----------------------------------------------------------------------------
 # CVE / VULNERABILITY FEEDS
 # -----------------------------------------------------------------------------
 cve:
@@ -283,10 +257,11 @@ cve:
 # -----------------------------------------------------------------------------
 # Defaults only; credentials are NEVER stored here. Resolution order:
 #   data/ai.json (Settings UI)  >  environment variables  >  this section.
-# LLM env:    NETI_LLM_API_KEY (or TOKENROUTER_API_KEY / DEEPSEEK_API_KEY / OPENAI_API_KEY),
-#             NETI_LLM_BASE_URL, NETI_LLM_MODEL
-# Search env: NETI_SEARCH_API_KEY (or LANGSEARCH_API_KEY / TAVILY_API_KEY / BRAVE_API_KEY /
-#             SERPER_API_KEY / EXA_API_KEY), NETI_SEARCH_PROVIDER, NETI_SEARCH_BASE_URL
+# LLM env:    REDHARVEST_LLM_API_KEY (or legacy NETI_LLM_API_KEY / TOKENROUTER_API_KEY /
+#             DEEPSEEK_API_KEY / OPENAI_API_KEY), REDHARVEST_LLM_BASE_URL, REDHARVEST_LLM_MODEL
+# Search env: REDHARVEST_SEARCH_API_KEY (or legacy NETI_SEARCH_API_KEY / LANGSEARCH_API_KEY /
+#             TAVILY_API_KEY / BRAVE_API_KEY / SERPER_API_KEY / EXA_API_KEY),
+#             REDHARVEST_SEARCH_PROVIDER, REDHARVEST_SEARCH_BASE_URL
 ai:
   llm:
     provider: "openai_compatible"     # any OpenAI-compatible /chat/completions endpoint

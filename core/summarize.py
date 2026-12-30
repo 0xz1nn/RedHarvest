@@ -26,8 +26,6 @@ def enrich_item(item: Item) -> None:
             lang = item.language or "source"
             stars = item.stars if item.stars is not None else 0
             summary = f"{title} is a {lang} repository with {stars} stars, last updated {item.last_updated or item.published}."
-        elif item.source == "X":
-            summary = title[:280]
         elif item.source == "CVE":
             summary = f"{title} — vulnerability advisory published {item.published}."
         else:

@@ -97,7 +97,7 @@ class Registry:
         if not plugin_file.exists():
             raise FileNotFoundError(f"missing entry file {entry}")
 
-        mod_name = f"neti_plugin_{type_dir}_{name}"
+        mod_name = f"redharvest_plugin_{type_dir}_{name}"
         spec = importlib.util.spec_from_file_location(mod_name, plugin_file)
         if spec is None or spec.loader is None:
             raise ImportError(f"cannot import {plugin_file}")

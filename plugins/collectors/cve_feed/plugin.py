@@ -73,7 +73,7 @@ class CVEFeedCollector(CollectorPlugin):
         header_sets = [
             {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"},
             {"User-Agent": "Mozilla/5.0", "Accept": "*/*"},
-            {"User-Agent": "neti/1.0", "Accept": "application/gzip, application/json, */*"},
+            {"User-Agent": "redharvest/2.0", "Accept": "application/gzip, application/json, */*"},
         ]
         raw = b""
         last_err = ""
@@ -227,7 +227,7 @@ class CVEFeedCollector(CollectorPlugin):
     def _fetch_advisories(self, cfg: dict, since: date) -> list[Item]:
         url = cfg.get("url") or "https://api.github.com/advisories"
         params = {"per_page": int(cfg.get("per_page", 60)), "sort": "published", "direction": "desc"}
-        headers = {"User-Agent": "neti/1.0", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+        headers = {"User-Agent": "redharvest/2.0", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
         token = str(cfg.get("token") or "").strip()
         if token and not token.startswith("${"):
             headers["Authorization"] = f"Bearer {token}"

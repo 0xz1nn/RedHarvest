@@ -1,4 +1,4 @@
-"""Windows desktop shortcut helper ("Neti.lnk" on the user's Desktop).
+"""Windows desktop shortcut helper ("RedHarvest.lnk" on the user's Desktop).
 
 The executable creates a desktop shortcut by default on its first GUI launch
 (``ensure_default``). Creation runs through WScript.Shell in a hidden
@@ -18,8 +18,8 @@ from pathlib import Path
 
 from core import config
 
-APP_NAME = "Neti"
-SHORTCUT_NAME = "Neti.lnk"
+APP_NAME = "RedHarvest"
+SHORTCUT_NAME = "RedHarvest.lnk"
 MARKER_FILE = "desktop_shortcut.json"
 CREATE_NO_WINDOW = 0x08000000
 
@@ -30,7 +30,7 @@ def supported() -> bool:
 
 def desktop_dir() -> Path:
     """Resolve the user's Desktop (honours OneDrive/folder redirection)."""
-    override = os.environ.get("NETI_DESKTOP_DIR")
+    override = os.environ.get("REDHARVEST_DESKTOP_DIR") or os.environ.get("NETI_DESKTOP_DIR")
     if override:
         return Path(override).expanduser()
     if supported():
@@ -54,7 +54,7 @@ def shortcut_path() -> Path:
 def _target() -> Path:
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve()
-    return Path(__file__).resolve().parent.parent / "neti.py"
+    return Path(__file__).resolve().parent.parent / "redharvest.py"
 
 
 def _marker_path() -> Path:
@@ -90,7 +90,7 @@ def _write_marker(path: Path) -> None:
 
 
 def create_shortcut(dest: Path | None = None) -> Path:
-    """Create/overwrite Neti.lnk on the Desktop pointing at the running app."""
+    """Create/overwrite RedHarvest.lnk on the Desktop pointing at the running app."""
     if not supported():
         raise RuntimeError("desktop shortcuts are only supported on Windows")
     target = _target()
@@ -100,21 +100,21 @@ def create_shortcut(dest: Path | None = None) -> Path:
     env = os.environ.copy()
     env.update(
         {
-            "NETI_LNK_PATH": str(dest),
-            "NETI_LNK_TARGET": str(target),
-            "NETI_LNK_ARGS": args,
-            "NETI_LNK_WORKDIR": str(target.parent),
+            "REDHARVEST_LNK_PATH": str(dest),
+            "REDHARVEST_LNK_TARGET": str(target),
+            "REDHARVEST_LNK_ARGS": args,
+            "REDHARVEST_LNK_WORKDIR": str(target.parent),
         }
     )
     script = (
         "$ErrorActionPreference='Stop';"
         "$ws = New-Object -ComObject WScript.Shell;"
-        "$s = $ws.CreateShortcut($env:NETI_LNK_PATH);"
-        "$s.TargetPath = $env:NETI_LNK_TARGET;"
-        "$s.Arguments = $env:NETI_LNK_ARGS;"
-        "$s.WorkingDirectory = $env:NETI_LNK_WORKDIR;"
-        "$s.IconLocation = ($env:NETI_LNK_TARGET + ',0');"
-        "$s.Description = 'Neti - local threat intelligence';"
+        "$s = $ws.CreateShortcut($env:REDHARVEST_LNK_PATH);"
+        "$s.TargetPath = $env:REDHARVEST_LNK_TARGET;"
+        "$s.Arguments = $env:REDHARVEST_LNK_ARGS;"
+        "$s.WorkingDirectory = $env:REDHARVEST_LNK_WORKDIR;"
+        "$s.IconLocation = ($env:REDHARVEST_LNK_TARGET + ',0');"
+        "$s.Description = 'RedHarvest - security research intelligence';"
         "$s.WindowStyle = 1;"
         "$s.Save();"
     )

@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Neti — launcher entrypoint (also the PyInstaller entrypoint).
+"""RedHarvest — launcher entrypoint (also the PyInstaller entrypoint).
 
-    python neti.py                    # native desktop window + startup sweep (falls back to browser)
-    python neti.py --window           # force the native desktop window + startup sweep
-    python neti.py --browser          # open the default browser + startup sweep
-    python neti.py --no-browser       # headless: serve the API/UI only (no startup sweep)
-    python neti.py --auto-collect     # start one background sweep alongside the UI
-    python neti.py --collect          # one collection cycle, then exit
-    python neti.py --collect --quiet  # same, summary only (Task Scheduler)
-    python neti.py --install-autostart / --remove-autostart   # Windows login launch
+    python redharvest.py                    # native desktop window + startup sweep (falls back to browser)
+    python redharvest.py --window           # force the native desktop window + startup sweep
+    python redharvest.py --browser          # open the default browser + startup sweep
+    python redharvest.py --no-browser       # headless: serve the API/UI only (no startup sweep)
+    python redharvest.py --auto-collect     # start one background sweep alongside the UI
+    python redharvest.py --collect          # one collection cycle, then exit
+    python redharvest.py --collect --quiet  # same, summary only (Task Scheduler)
+    python redharvest.py --install-autostart / --remove-autostart   # Windows login launch
 
 Every interactive GUI launch (double-click, desktop shortcut, --window, --browser)
 starts one background sweep at startup. The Windows login autostart entry runs
-``Neti.exe --window --auto-collect`` so the app opens and a sweep runs at login too.
+``RedHarvest.exe --window --auto-collect`` so the app opens and a sweep runs at login too.
 Closing the desktop window exits immediately, even mid-sweep.
 
 
-When frozen (Neti.exe):
+When frozen (RedHarvest.exe):
   * bundled read-only resources (web/, default config/, plugins/) live in the
     PyInstaller bundle; on first run config/ and plugins/ are copied next to
     the executable so they can be edited there
   * data/ (SQLite DB, reports, exports, logs, cache) is created next to the exe
-  * NETI_HOST / NETI_PORT / NETI_DATA_DIR / NETI_CONFIG_DIR / GITHUB_TOKEN
-    still apply
+  * REDHARVEST_HOST / REDHARVEST_PORT / REDHARVEST_DATA_DIR / REDHARVEST_CONFIG_DIR / GITHUB_TOKEN
+    still apply (legacy NETI_* names are also accepted)
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ import argparse
 import json
 import os
 import shutil
+import socket
 import sys
 import threading
 import time
@@ -37,7 +38,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -68,11 +69,11 @@ def bootstrap_external() -> None:
             try:
                 shutil.copytree(src, dst)
             except Exception as exc:  # read-only location: fall back to bundle
-                print(f"[neti] note: could not copy {name}/ next to the exe ({exc}); using bundled copy")
+                print(f"[redharvest] note: could not copy {name}/ next to the exe ({exc}); using bundled copy")
 
 
 def _summary(report: dict) -> None:
-    print("\n=== Neti collection report ===")
+    print("\n=== RedHarvest collection report ===")
     print(f"run #{report.get('run_id')} status={report.get('status')} duration={report.get('duration_ms')}ms")
     print(
         f"collected={report.get('collected')}  duplicates_removed={report.get('duplicates_removed')}  "
@@ -111,17 +112,24 @@ def cmd_collect(quiet: bool = False) -> int:
         _summary(report)
     else:
         print(
-            f"neti run #{report.get('run_id')} status={report.get('status')} "
+            f"redharvest run #{report.get('run_id')} status={report.get('status')} "
             f"kept={report.get('kept')} excluded={report.get('excluded_total')} "
             f"noise_ratio={report.get('noise_ratio')}"
         )
     return 0 if report.get("status") == "completed" else 1
 
 
-def _wait_until_ready(url: str, timeout: float = 20.0) -> bool:
+def _wait_until_ready(url: str, timeout: float = 20.0, server=None) -> bool:
     deadline = time.time() + timeout
     health = url.rstrip("/") + "/api/health"
     while time.time() < deadline:
+        # Only trust the health response once our own uvicorn server is up.
+        # Without this, an older app already listening on the same port (for
+        # example the legacy Neti.exe on 8787) would answer /api/health and
+        # the desktop window would show that stale UI instead of RedHarvest.
+        if server is not None and not getattr(server, "started", False):
+            time.sleep(0.1)
+            continue
         try:
             with urllib.request.urlopen(health, timeout=1.5) as r:
                 if r.status == 200:
@@ -131,22 +139,44 @@ def _wait_until_ready(url: str, timeout: float = 20.0) -> bool:
     return False
 
 
+def _port_available(host: str, port: int) -> bool:
+    """True when nothing is listening on host:port.
+
+    A bind probe is not reliable on Windows (SO_REUSEADDR lets a second
+    socket bind an occupied port), so probe by connecting instead. This
+    detects a stale legacy Neti server still holding the default port.
+    """
+    probe_host = "127.0.0.1" if host in ("0.0.0.0", "") else ("::1" if host == "::" else host)
+    try:
+        with socket.create_connection((probe_host, port), timeout=0.35):
+            return False
+    except OSError:
+        return True
+
+
+def _find_free_port(host: str, start: int, tries: int = 30) -> int | None:
+    for p in range(start, start + tries):
+        if _port_available(host, p):
+            return p
+    return None
+
+
 def _open_desktop_window(url: str) -> bool:
     """Try to show the native desktop window (pywebview). Returns True when the
     window was opened and later closed by the user, False when unavailable."""
     try:
         import webview  # type: ignore
     except Exception as exc:
-        print(f"[neti] desktop window unavailable ({type(exc).__name__}: {exc}); falling back to browser")
+        print(f"[redharvest] desktop window unavailable ({type(exc).__name__}: {exc}); falling back to browser")
         return False
     try:
         webview.create_window(
-            "Neti",
+            "RedHarvest",
             url,
             width=1440,
             height=900,
             min_size=(1024, 640),
-            background_color="#0a0a0a",
+            background_color="#f6f5f2",
         )
         icon = _bundle_dir() / "web" / "favicon.ico"
         start_kwargs = {}
@@ -166,7 +196,7 @@ def _open_desktop_window(url: str) -> bool:
         webview.start(**start_kwargs)
         return True
     except Exception as exc:
-        print(f"[neti] desktop window failed ({type(exc).__name__}: {exc}); falling back to browser")
+        print(f"[redharvest] desktop window failed ({type(exc).__name__}: {exc}); falling back to browser")
         return False
 
 
@@ -192,24 +222,46 @@ def cmd_serve(
     from core.config import DATA_DIR, app_settings
 
     cfg = app_settings()
-    host = host_override or os.environ.get("NETI_HOST") or cfg.get("host", "127.0.0.1")
-    port = int(port_override or os.environ.get("NETI_PORT") or cfg.get("port", 8787))
+    host = host_override or (os.environ.get("REDHARVEST_HOST") or os.environ.get("NETI_HOST")) or cfg.get("host", "127.0.0.1")
+    explicit_port = bool(
+        port_override
+        or os.environ.get("REDHARVEST_PORT")
+        or os.environ.get("NETI_PORT")
+    )
+    port = int(port_override or (os.environ.get("REDHARVEST_PORT") or os.environ.get("NETI_PORT")) or cfg.get("port", 8787))
+
+    # If the default port is taken (another RedHarvest, or a still-running
+    # legacy Neti.exe on 8787), move to the next free port instead of letting
+    # the desktop window connect to that other server and display its old UI.
+    if not _port_available(host, port):
+        alt = _find_free_port(host, port + 1) if not explicit_port else None
+        if alt is None:
+            msg = (
+                f"port {port} on {host} is already in use. "
+                "Close the other RedHarvest/Neti window or pass --port <free-port>."
+            )
+            print(f"[redharvest] {msg}", file=sys.stderr)
+            if _frozen():
+                _frozen_error_dialog(msg)
+            return 1
+        print(f"[redharvest] port {port} is already in use; using {alt} instead", file=sys.stderr)
+        port = alt
 
     from web.server import app as fastapi_app
 
     config = uvicorn.Config(fastapi_app, host=host, port=port, log_level="warning")
     server = uvicorn.Server(config)
-    srv_thread = threading.Thread(target=server.run, name="neti-uvicorn", daemon=True)
+    srv_thread = threading.Thread(target=server.run, name="redharvest-uvicorn", daemon=True)
     srv_thread.start()
 
     display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
     url = f"http://{display_host}:{port}"
     local = host in LOOPBACK
-    print(f"[neti] Neti {VERSION} — {url}")
-    print(f"[neti] data dir: {DATA_DIR}")
+    print(f"[redharvest] RedHarvest {VERSION} — {url}")
+    print(f"[redharvest] data dir: {DATA_DIR}")
 
-    if not _wait_until_ready(url):
-        print("[neti] server did not become ready in time")
+    if not _wait_until_ready(url, server=server):
+        print("[redharvest] server did not become ready in time")
         server.should_exit = True
         return 1
 
@@ -225,16 +277,16 @@ def cmd_serve(
             import logging
 
             if _start_startup_sweep():
-                logging.getLogger("neti").info("startup sweep started")
-                print("[neti] startup sweep started")
+                logging.getLogger("redharvest").info("startup sweep started")
+                print("[redharvest] startup sweep started")
             else:
-                logging.getLogger("neti").info("startup sweep skipped: a collection run is already in progress")
-                print("[neti] startup sweep skipped: collection already running")
+                logging.getLogger("redharvest").info("startup sweep skipped: a collection run is already in progress")
+                print("[redharvest] startup sweep skipped: collection already running")
         except Exception as exc:
             import logging
 
-            logging.getLogger("neti").warning("startup sweep failed: %s", exc)
-            print(f"[neti] startup sweep failed ({type(exc).__name__}: {exc})")
+            logging.getLogger("redharvest").warning("startup sweep failed: %s", exc)
+            print(f"[redharvest] startup sweep failed ({type(exc).__name__}: {exc})")
 
     if not local:
         # bound to a LAN interface: nothing local to open
@@ -261,10 +313,10 @@ def cmd_serve(
 
             st = autostart.ensure_default()
             if st.get("enabled"):
-                logging.getLogger("neti").info("autostart enabled: %s", st.get("current_value") or st.get("command"))
-                print(f"[neti] autostart enabled: {st.get('current_value') or st.get('command')}")
+                logging.getLogger("redharvest").info("autostart enabled: %s", st.get("current_value") or st.get("command"))
+                print(f"[redharvest] autostart enabled: {st.get('current_value') or st.get('command')}")
         except Exception as exc:
-            print(f"[neti] autostart default skipped ({type(exc).__name__}: {exc})")
+            print(f"[redharvest] autostart default skipped ({type(exc).__name__}: {exc})")
         try:
             import logging
 
@@ -272,12 +324,12 @@ def cmd_serve(
 
             sc = desktop_shortcut.ensure_default()
             if sc.get("created"):
-                logging.getLogger("neti").info("desktop shortcut created: %s", sc.get("path"))
-                print(f"[neti] desktop shortcut created: {sc.get('path')}")
+                logging.getLogger("redharvest").info("desktop shortcut created: %s", sc.get("path"))
+                print(f"[redharvest] desktop shortcut created: {sc.get('path')}")
             elif sc.get("error"):
-                logging.getLogger("neti").warning("desktop shortcut skipped: %s", sc.get("error"))
+                logging.getLogger("redharvest").warning("desktop shortcut skipped: %s", sc.get("error"))
         except Exception as exc:
-            print(f"[neti] desktop shortcut skipped ({type(exc).__name__}: {exc})")
+            print(f"[redharvest] desktop shortcut skipped ({type(exc).__name__}: {exc})")
 
     if mode == "window":
         if _open_desktop_window(url):
@@ -285,7 +337,7 @@ def cmd_serve(
             # Closing the window must exit now even if a background sweep is
             # mid-flight: Python's atexit would otherwise wait on the
             # ThreadPoolExecutor network calls (and fail them on interpreter
-            # shutdown), leaving a hung Neti.exe. The stale running row is
+            # shutdown), leaving a hung RedHarvest.exe. The stale running row is
             # marked failed by db.mark_stale_runs() on the next start.
             try:
                 sys.stdout.flush()
@@ -309,7 +361,7 @@ def cmd_serve(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="neti", description="Neti — local offensive-security intelligence collector")
+    parser = argparse.ArgumentParser(prog="redharvest", description="RedHarvest — local security research intelligence collector")
     parser.add_argument("--collect", action="store_true", help="run one collection cycle and exit")
     parser.add_argument("--quiet", action="store_true", help="with --collect: print a one-line summary only")
     parser.add_argument("--window", action="store_true", help="open the native desktop window (pywebview)")
@@ -320,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--remove-autostart", action="store_true", help="(Windows) remove the login autostart entry")
     parser.add_argument("--host", default=None, help="bind host (default: config/sources.yaml app.host)")
     parser.add_argument("--port", type=int, default=None, help="bind port (default: config/sources.yaml app.port)")
-    parser.add_argument("--version", action="version", version=f"Neti {VERSION}")
+    parser.add_argument("--version", action="version", version=f"RedHarvest {VERSION}")
     args = parser.parse_args(argv)
 
     bootstrap_external()
@@ -338,17 +390,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.install_autostart:
             try:
                 st = autostart.enable()
-                print(f"[neti] autostart enabled: {st['command']}")
+                print(f"[redharvest] autostart enabled: {st['command']}")
                 return 0
             except Exception as exc:
-                print(f"[neti] autostart failed: {exc}")
+                print(f"[redharvest] autostart failed: {exc}")
                 return 1
         try:
             autostart.disable()
-            print("[neti] autostart disabled")
+            print("[redharvest] autostart disabled")
             return 0
         except Exception as exc:
-            print(f"[neti] autostart removal failed: {exc}")
+            print(f"[redharvest] autostart removal failed: {exc}")
             return 1
 
     if args.collect:
@@ -379,7 +431,7 @@ def _frozen_error_dialog(message: str) -> None:
     try:
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, message, "Neti", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, message, "RedHarvest", 0x10)
     except Exception:
         pass
 
@@ -404,5 +456,5 @@ if __name__ == "__main__":
         traceback.print_exc()
         code = 1
         if _frozen():
-            _frozen_error_dialog("Neti failed to start:\n\n" + traceback.format_exc()[-1500:])
+            _frozen_error_dialog("RedHarvest failed to start:\n\n" + traceback.format_exc()[-1500:])
     raise SystemExit(code)

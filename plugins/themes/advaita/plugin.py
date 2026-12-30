@@ -1,4 +1,4 @@
-"""Advaita theme — Vedanta register. Saffron/gold accent, humanist type, bindu motif."""
+"""Advaita theme — Ardent register. Saffron/gold accent, humanist type, bindu motif."""
 from __future__ import annotations
 
 from core.registry import ThemePlugin
@@ -41,4 +41,4 @@ class AdvaitaTheme(ThemePlugin):
         }
 
     def templates(self) -> dict:
-        return {"motif": "bindu", "name": "Advaita", "register": "vedanta"}
+        return {"motif": "bindu", "name": "Advaita", "register": "ardent"}

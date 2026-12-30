@@ -1,10 +1,10 @@
 name: build-exe
 
-# Builds Neti.exe (single-file Windows executable) with PyInstaller.
+# Builds RedHarvest.exe (single-file Windows executable) with PyInstaller.
 # - every push / PR: builds + smoke-tests the exe, uploads it as a workflow artifact
-# - tag push (v*):     also attaches Neti.exe to a GitHub Release
+# - tag push (v*):     also attaches RedHarvest.exe to a GitHub Release
 #
-# To cut a release:   git tag v1.0.0 && git push origin v1.0.0
+# To cut a release:   git tag v2.0.0 && git push origin v2.0.0
 
 on:
   push:
@@ -33,17 +33,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-build.txt
 
-      - name: Build Neti.exe
-        run: python -m PyInstaller neti.spec --noconfirm --clean
+      - name: Build RedHarvest.exe
+        run: python -m PyInstaller redharvest.spec --noconfirm --clean
 
       - name: Smoke test the executable (boot, serve, API, collect wiring)
-        run: python scripts/exe_smoke_test.py dist/Neti.exe
+        run: python scripts/exe_smoke_test.py dist/RedHarvest.exe
 
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Neti-windows-x64
-          path: dist/Neti.exe
+          name: RedHarvest-windows-x64
+          path: dist/RedHarvest.exe
           if-no-files-found: error
 
       - name: Attach exe to GitHub Release (tags only)
@@ -55,7 +55,7 @@ jobs:
           $tag = "${{ github.ref_name }}"
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag dist/Neti.exe --title "Neti $tag" --generate-notes
+            gh release create $tag dist/RedHarvest.exe --title "RedHarvest $tag" --generate-notes
           } else {
-            gh release upload $tag dist/Neti.exe --clobber
+            gh release upload $tag dist/RedHarvest.exe --clobber
           }

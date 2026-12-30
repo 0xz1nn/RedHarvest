@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""Generate Neti's mode artwork and app icons from the two source images.
+"""Generate RedHarvest's artwork and app icons from the two source images.
 
 Sources (in assets/):
-  hacker-source.png   red ritual candles  -> hacker mode icon + backdrop + default app icon
-  vedanta-source.jpg  warm diya/candle    -> vedanta mode icon only
+  hacker-source.png   red ritual candles  -> default icon + legacy hacker register icon
+  vedanta-source.jpg  warm diya/candle    -> vedanta register icon
 
 Writes:
-  assets/neti.png / neti.ico          default app icon (hacker candles; embedded in Neti.exe)
-  assets/neti-vedanta.png / .ico      vedanta icon pair
+  assets/redharvest.png / redharvest.ico       default app icon (embedded in RedHarvest.exe)
+  assets/redharvest-vedanta.png / .ico         vedanta icon pair
   web/icon-{hacker,vedanta}-64.png    in-app brand mark per register
   web/icon-{hacker,vedanta}-192.png, -512.png
   web/favicon-{hacker,vedanta}.ico    per-register browser favicon
   web/favicon-{hacker,vedanta}-32.png
   web/apple-touch-icon-{hacker,vedanta}.png
-  web/hacker-bg.png                   backdrop image for hacker/rudra mode
   web/favicon.ico / favicon-32.png / apple-touch-icon.png / icon-64.png / icon-192.png / icon-512.png
                                       aliases of the default (hacker) set
 
@@ -84,19 +83,19 @@ def main() -> int:
 
     # Default app icon = hacker (red candles), matching the default register.
     hacker = masters["hacker"]
-    p = ASSETS / "neti.png"
+    p = ASSETS / "redharvest.png"
     sized(hacker, 512).save(p, "PNG", optimize=True)
     written.append(p)
-    p = ASSETS / "neti.ico"
+    p = ASSETS / "redharvest.ico"
     hacker.save(p, format="ICO", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     written.append(p)
 
     # Vedanta icon pair (used in vedanta mode; kept alongside for reference).
     vedanta = masters["vedanta"]
-    p = ASSETS / "neti-vedanta.png"
+    p = ASSETS / "redharvest-vedanta.png"
     sized(vedanta, 512).save(p, "PNG", optimize=True)
     written.append(p)
-    p = ASSETS / "neti-vedanta.ico"
+    p = ASSETS / "redharvest-vedanta.ico"
     vedanta.save(p, format="ICO", sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     written.append(p)
 
@@ -114,10 +113,6 @@ def main() -> int:
     ):
         shutil.copyfile(WEB / target, WEB / alias)
         written.append(WEB / alias)
-
-    # Full uncropped hacker image as the hacker-mode backdrop.
-    shutil.copyfile(ASSETS / "hacker-source.png", WEB / "hacker-bg.png")
-    written.append(WEB / "hacker-bg.png")
 
     print("icons written:")
     seen = set()

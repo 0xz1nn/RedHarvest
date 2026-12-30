@@ -3,140 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0a0a">
-  <title>Neti</title>
-  <link id="favicon-ico" rel="icon" href="/static/favicon-hacker.ico" sizes="any">
-  <link id="favicon-png" rel="icon" type="image/png" sizes="32x32" href="/static/favicon-hacker-32.png">
-  <link id="apple-touch-icon" rel="apple-touch-icon" href="/static/apple-touch-icon-hacker.png">
-  <link rel="stylesheet" href="/static/styles.css">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7f8">
+  <title>RedHarvest</title>
+  <link id="favicon-ico" rel="icon" href="/static/favicon.ico" sizes="any">
+  <link id="favicon-png" rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="stylesheet" href="/static/styles.css?v=2.2.0">
   <script>
     // Launch-scoped banner gate, set before first paint so the app never
-    // flashes. The server replaces __NETI_LAUNCH_ID__ with a fresh id per
+    // flashes. The server replaces __REDHARVEST_LAUNCH_ID__ with a fresh id per
     // launch, so the banner shows on every app start (login auto-run too)
     // and stays dismissed on reloads within the same running instance.
     try {
-      if (localStorage.getItem("neti_seen") !== "__NETI_LAUNCH_ID__") {
+      if (localStorage.getItem("redharvest_seen") !== "__REDHARVEST_LAUNCH_ID__") {
         document.documentElement.classList.add("first-visit-active");
       }
     } catch (e) { /* storage unavailable: skip the banner */ }
   </script>
 </head>
-<body data-theme="rudra" data-motif="scanlines" data-vocab="hacker">
+<body data-theme="rudra" data-motif="none" data-vocab="arson" data-color-mode="light">
 
   <div id="first-visit" class="first-visit" aria-hidden="true">
-    <p id="first-visit-text" class="first-visit-text" data-vocab="banner"></p>
-  </div>
-
-  <div class="motif" aria-hidden="true">
-    <svg class="motif-svg" viewBox="0 0 800 800" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="400" cy="400" r="370" stroke="currentColor" stroke-width="1"/>
-      <circle cx="400" cy="400" r="300" stroke="currentColor" stroke-width="1" stroke-dasharray="2 7"/>
-      <circle cx="400" cy="400" r="230" stroke="currentColor" stroke-width="1"/>
-      <circle cx="400" cy="400" r="160" stroke="currentColor" stroke-width="1" stroke-dasharray="1 5"/>
-      <circle cx="400" cy="400" r="92" stroke="currentColor" stroke-width="1"/>
-      <circle cx="400" cy="400" r="22" fill="currentColor"/>
-      <line x1="400" y1="10" x2="400" y2="790" stroke="currentColor" stroke-width="0.6"/>
-      <line x1="30" y1="400" x2="770" y2="400" stroke="currentColor" stroke-width="0.6"/>
-    </svg>
+    <div class="first-visit-inner">
+      <img class="first-visit-mark" src="/static/icon-64.png" alt="" width="44" height="44">
+      <p class="first-visit-text"><span id="first-visit-text" data-vocab="banner"></span><span id="first-visit-caret" class="first-visit-caret" aria-hidden="true"></span></p>
+    </div>
   </div>
 
   <div class="app">
-    <header class="topbar">
+    <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <img class="brand-sigil" src="/static/icon-hacker-64.png" alt="" width="42" height="42">
+        <img class="brand-sigil" src="/static/icon-64.png" alt="" width="34" height="34">
         <div class="brand-text">
           <h1 class="brand-title" data-vocab="title"></h1>
-          <span class="brand-sub label" data-vocab="subtitle"></span>
+          <span class="brand-sub" data-vocab="subtitle"></span>
         </div>
       </div>
 
-      <div class="topbar-right">
-        <div class="mode-switch" role="group">
-          <span class="label mode-label" data-vocab="theme"></span>
-          <button type="button" class="mode-btn" data-mode="vedanta" data-vocab="mode_vedanta"></button>
-          <button type="button" class="mode-btn" data-mode="hacker" data-vocab="mode_hacker"></button>
+      <section class="side-section">
+        <div class="side-head">
+          <span class="label" data-vocab="topics"></span>
+          <button type="button" id="filters-reset" class="link-btn" data-vocab="filters_reset"></button>
         </div>
-        <div class="last-refresh">
-          <span class="label" data-vocab="last_refresh"></span>
-          <span id="last-refresh-time" class="mono">—</span>
+        <div id="topic-chips" class="topic-grid"></div>
+      </section>
+
+      <section class="side-section">
+        <div class="side-head">
+          <span class="label" data-vocab="source"></span>
+          <button type="button" id="sources-manage" class="link-btn" data-vocab="manage_sources"></button>
         </div>
-        <button type="button" id="settings-btn" class="btn-settings" data-vocab-title="settings" data-vocab-aria="settings">
-          <svg class="sigil" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-          <span id="settings-alert-dot" class="alert-dot" hidden></span>
-        </button>
-        <button type="button" id="refresh-btn" class="btn-refresh">
-          <svg class="sigil" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="44 16"/>
-            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.2"/>
-            <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
-          </svg>
-          <span id="refresh-label" data-vocab="refresh"></span>
-        </button>
-      </div>
-    </header>
+        <div id="source-toggles" class="source-grid"></div>
+      </section>
 
-    <section class="stats-strip" id="stats-strip" aria-live="polite">
-      <div class="stat">
-        <span class="stat-label label" data-vocab="total"></span>
-        <span class="stat-value" id="stat-total">—</span>
-        <span class="stat-sub" id="stat-total-sub"></span>
-      </div>
-      <div class="stat">
-        <span class="stat-label label" data-vocab="fresh_today"></span>
-        <span class="stat-value" id="stat-fresh">—</span>
-        <span class="stat-sub" id="stat-fresh-sub"></span>
-      </div>
-      <div class="stat">
-        <span class="stat-label label" data-vocab="noise_ratio"></span>
-        <span class="stat-value" id="stat-noise">—</span>
-        <span class="stat-sub" id="stat-noise-sub"></span>
-      </div>
-      <div class="stat stat-sources">
-        <span class="stat-label label" data-vocab="health"></span>
-        <div id="source-health" class="source-health"></div>
-      </div>
-    </section>
-
-    <section class="filter-bar" id="filter-bar">
-      <div class="filter-group">
-        <span class="label" data-vocab="source"></span>
-        <div id="source-toggles" class="chip-row"></div>
-      </div>
-      <div class="filter-group filter-topics">
-        <span class="label" data-vocab="topics"></span>
-        <div id="topic-chips" class="chip-row"></div>
-      </div>
-      <div class="filter-group">
+      <section class="side-section">
         <span class="label" data-vocab="date_range"></span>
-        <div id="range-toggles" class="chip-row"></div>
-      </div>
-      <div class="filter-group filter-search">
-        <label class="label" for="search-input" data-vocab="search"></label>
-        <input id="search-input" type="search" data-vocab-placeholder="search_placeholder" autocomplete="off" spellcheck="false">
-      </div>
-    </section>
+        <div id="range-toggles" class="range-row"></div>
+      </section>
 
-    <div id="ai-alerts" class="ai-alerts" aria-live="polite"></div>
-    <div id="source-banners" class="source-banners"></div>
-
-    <main class="layout">
-      <aside class="watch-panel" id="watch-panel">
-        <div class="panel-head">
-          <h2 data-vocab="watchlist"></h2>
+      <section class="side-section side-watch">
+        <div class="side-head">
+          <span class="label" data-vocab="watchlist"></span>
           <span id="watch-count" class="count mono"></span>
         </div>
         <form id="watch-form" class="watch-form" autocomplete="off">
-          <input id="watch-input" type="text" data-vocab-placeholder="watchlist_placeholder" aria-label="watchlist">
-          <button type="submit" class="btn" data-vocab="watchlist_add"></button>
+          <input id="watch-input" type="text" data-vocab-placeholder="watchlist_placeholder" data-vocab-aria="watchlist">
+          <button type="submit" class="btn btn-small" data-vocab="watchlist_add"></button>
         </form>
         <ul id="watch-list" class="watch-list"></ul>
         <p id="watch-empty" class="watch-empty" data-vocab="watchlist_empty"></p>
-        <div class="shortcuts">
-          <span class="label" data-vocab="shortcuts"></span>
+      </section>
+
+      <footer class="side-foot">
+        <details class="side-shortcuts">
+          <summary class="label" data-vocab="shortcuts"></summary>
           <div class="key-grid">
             <span class="key-row"><kbd>R</kbd><span data-vocab="refresh"></span></span>
             <span class="key-row"><kbd>/</kbd><span data-vocab="search"></span></span>
@@ -146,35 +87,130 @@
             <span class="key-row"><kbd>S</kbd><span data-vocab="save"></span></span>
             <span class="key-row"><kbd>Esc</kbd><span data-vocab="close"></span></span>
           </div>
-        </div>
-        <div class="autostart" id="autostart-box">
-          <button type="button" id="autostart-btn" class="autostart-btn" aria-pressed="false" title="">
-            <span class="autostart-dot"></span>
-            <span class="autostart-label" data-vocab="autostart"></span>
-            <span class="autostart-state" id="autostart-state"></span>
-          </button>
-          <span class="autostart-desc" data-vocab="autostart_desc"></span>
-        </div>
-      </aside>
+        </details>
 
-      <section class="feed-wrap">
-        <div class="feed-tabs" role="tablist">
-          <button type="button" class="feed-tab active" id="tab-feed" data-tab="feed" role="tab" aria-selected="true">
-            <span data-vocab="feed"></span>
-            <span class="tab-count mono" id="tab-feed-count"></span>
-          </button>
-          <button type="button" class="feed-tab" id="tab-saved" data-tab="saved" role="tab" aria-selected="false">
-            <span data-vocab="saved"></span>
-            <span class="tab-count mono" id="tab-saved-count"></span>
-          </button>
+        <div class="side-foot-row">
+          <div class="autostart" id="autostart-box">
+            <button type="button" id="autostart-btn" class="autostart-btn" aria-pressed="false" title="">
+              <span class="autostart-dot"></span>
+              <span class="autostart-label" data-vocab="autostart"></span>
+              <span class="autostart-state" id="autostart-state"></span>
+            </button>
+            <span class="autostart-desc" data-vocab="autostart_desc"></span>
+          </div>
+          <div class="mode-switch" role="group">
+            <button type="button" class="mode-btn" data-mode="ardent" data-vocab="mode_ardent"></button>
+            <button type="button" class="mode-btn" data-mode="arson" data-vocab="mode_arson"></button>
+          </div>
         </div>
-        <div class="feed-head">
+
+        <a class="contribute" href="https://github.com/0xz1nn/RedHarvest" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+          <span data-vocab="contribute"></span>
+        </a>
+        <span class="contribute-hint" data-vocab="contribute_hint"></span>
+      </footer>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="page-head">
           <h2 id="feed-heading" data-vocab="feed"></h2>
           <span id="feed-summary" class="feed-summary"></span>
         </div>
-        <div id="feed" class="feed"></div>
+
+        <div class="topbar-right">
+          <div class="search-shell">
+            <div id="search-modes" class="segmented" role="group" aria-label="Search scope">
+              <button type="button" class="seg-btn active" data-search-mode="feed" data-vocab="search_mode_feed" aria-pressed="true"></button>
+              <button type="button" class="seg-btn" data-search-mode="all" data-vocab="search_mode_unfiltered" aria-pressed="false"></button>
+              <button type="button" class="seg-btn" data-search-mode="live" data-vocab="search_mode_live" aria-pressed="false"></button>
+            </div>
+            <div class="search-row">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5" stroke-linecap="round"/>
+              </svg>
+              <input id="search-input" type="search" data-vocab-placeholder="search_placeholder_feed" autocomplete="off" spellcheck="false" data-vocab-aria="search">
+              <button type="button" id="search-clear" class="search-clear" data-vocab-title="search_clear" data-vocab-aria="search_clear">×</button>
+            </div>
+          </div>
+
+          <div class="top-actions">
+            <button type="button" id="theme-toggle" class="btn icon-btn" data-vocab-title="appearance" data-vocab-aria="appearance">
+              <span id="theme-icon" class="theme-icon" aria-hidden="true"></span>
+              <span id="theme-label" class="sr-only"></span>
+            </button>
+            <button type="button" id="settings-btn" class="btn icon-btn" data-vocab-title="settings" data-vocab-aria="settings">
+              <svg class="sigil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <span id="settings-alert-dot" class="alert-dot" hidden></span>
+            </button>
+            <button type="button" id="refresh-btn" class="btn btn-primary btn-compact">
+              <svg class="sigil" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7" stroke-dasharray="46 12"/>
+                <circle cx="12" cy="12" r="3.4" stroke="currentColor" stroke-width="1.4"/>
+                <circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+              </svg>
+              <span id="refresh-label" data-vocab="refresh"></span>
+            </button>
+            <button type="button" id="stop-btn" class="btn btn-stop btn-compact hidden">
+              <span class="stop-square" aria-hidden="true"></span>
+              <span id="stop-label" data-vocab="stop"></span>
+            </button>
+          </div>
+        </div>
+      </header>
+      <p id="search-mode-note" class="search-mode-note hidden"></p>
+
+      <section class="stats-strip" id="stats-strip" aria-live="polite">
+        <div class="stat">
+          <span class="stat-label label" data-vocab="total"></span>
+          <span class="stat-value" id="stat-total">—</span>
+          <span class="stat-sub" id="stat-total-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat-label label" data-vocab="fresh_today"></span>
+          <span class="stat-value" id="stat-fresh">—</span>
+          <span class="stat-sub" id="stat-fresh-sub"></span>
+        </div>
+        <div class="stat">
+          <span class="stat-label label" data-vocab="noise_ratio"></span>
+          <span class="stat-value" id="stat-noise">—</span>
+          <span class="stat-sub" id="stat-noise-sub"></span>
+        </div>
+        <div class="stat stat-sources">
+          <span class="stat-label label" data-vocab="health"></span>
+          <div id="source-health" class="source-health"></div>
+        </div>
       </section>
-    </main>
+
+      <div id="ai-alerts" class="ai-alerts" aria-live="polite"></div>
+      <div id="source-banners" class="source-banners"></div>
+
+      <main class="feed-wrap">
+        <div class="feed-bar">
+          <div class="feed-tabs" role="tablist">
+            <button type="button" class="feed-tab active" id="tab-feed" data-tab="feed" role="tab" aria-selected="true">
+              <span data-vocab="feed"></span>
+              <span class="tab-count mono" id="tab-feed-count"></span>
+            </button>
+            <button type="button" class="feed-tab" id="tab-saved" data-tab="saved" role="tab" aria-selected="false">
+              <span data-vocab="saved"></span>
+              <span class="tab-count mono" id="tab-saved-count"></span>
+            </button>
+          </div>
+          <div class="last-refresh">
+            <span class="label" data-vocab="last_refresh"></span>
+            <span id="last-refresh-time" class="mono">—</span>
+          </div>
+        </div>
+        <div id="feed" class="feed"></div>
+      </main>
+    </div>
   </div>
 
   <div id="drawer-overlay" class="drawer-overlay"></div>
@@ -192,6 +228,12 @@
       <div id="settings-status" class="settings-status mono"></div>
       <div id="settings-alerts" class="settings-alerts"></div>
       <form id="settings-form" autocomplete="off">
+        <fieldset class="settings-section" id="settings-collectors-section">
+          <legend data-vocab="settings_sources"></legend>
+          <div id="collector-toggles" class="collector-list"></div>
+          <p class="settings-hint" data-vocab="settings_sources_hint"></p>
+        </fieldset>
+
         <fieldset class="settings-section">
           <legend data-vocab="settings_llm"></legend>
           <div class="settings-grid">
@@ -210,7 +252,10 @@
             </label>
             <label class="settings-row">
               <span class="label" data-vocab="settings_api_key"></span>
-              <input id="llm-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+              <div class="key-row-input">
+                <input id="llm-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+                <button type="button" class="btn btn-small" id="llm-clear-key" data-vocab="settings_clear_key"></button>
+              </div>
               <span class="settings-hint mono" id="llm-key-hint"></span>
             </label>
           </div>
@@ -235,7 +280,10 @@
             </label>
             <label class="settings-row">
               <span class="label" data-vocab="settings_api_key"></span>
-              <input id="search-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+              <div class="key-row-input">
+                <input id="search-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+                <button type="button" class="btn btn-small" id="search-clear-key" data-vocab="settings_clear_key"></button>
+              </div>
               <span class="settings-hint mono" id="search-key-hint"></span>
             </label>
           </div>
@@ -243,6 +291,18 @@
             <button type="button" class="btn settings-test-btn" id="search-test-btn" data-vocab="settings_test"></button>
             <span class="settings-test mono" id="search-test-result"></span>
           </div>
+        </fieldset>
+
+        <fieldset class="settings-section" id="settings-topics-section">
+          <legend data-vocab="topics_keywords"></legend>
+          <div class="tk-add-row">
+            <select id="tk-topic" data-vocab-aria="topics"></select>
+            <input id="tk-keyword" type="text" spellcheck="false" autocomplete="off" data-vocab-placeholder="keyword_placeholder" data-vocab-aria="topics_keywords">
+            <button type="button" class="btn btn-small" id="tk-add" data-vocab="keyword_add"></button>
+          </div>
+          <div id="tk-list" class="tk-list"></div>
+          <p class="settings-hint" data-vocab="topics_keywords_hint"></p>
+          <span class="settings-save-status" id="tk-status" role="status" aria-live="polite"></span>
         </fieldset>
 
         <fieldset class="settings-section">
@@ -282,6 +342,7 @@
         <div class="settings-foot">
           <button type="submit" class="btn btn-primary" data-vocab="save"></button>
           <button type="button" class="btn" id="settings-cancel" data-vocab="close"></button>
+          <span id="settings-save-status" class="settings-save-status" role="status" aria-live="polite"></span>
         </div>
       </form>
     </section>
@@ -289,6 +350,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=2.2.0"></script>
 </body>
 </html>

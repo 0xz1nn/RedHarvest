@@ -1,7 +1,7 @@
 name: rudra
 type: theme
 version: 1.0.0
-description: Rudra — Hacker theme (terminal monospace, red accent, scanline motif)
+description: Rudra — Arson theme (terminal monospace, red accent, scanline motif)
 entry: plugin.py
 class: RudraTheme
 enabled: true

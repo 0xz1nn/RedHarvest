@@ -1,9 +1,9 @@
 /* ==========================================================================
-   Neti — frontend (vanilla JS, no build step)
+   RedHarvest — frontend (vanilla JS, no build step)
 
-   All visible UI text resolves through t(key) / tf(key) from config/vocab.yaml.
-   Source badges (GIT / X / BLOG / CVE) and topic chips are "fixed" vocabulary:
-   identical in both registers.
+   All visible UI text resolves through t(key) from config/vocab.yaml.
+   Source badges (GIT / BLOG / CVE / WEB) and topic chips are "fixed"
+   vocabulary: identical in both registers.
    ========================================================================== */
 (() => {
   "use strict";
@@ -13,14 +13,20 @@
 
   const state = {
     boot: null,
-    vocab: "hacker",
+    vocab: "arson",
     theme: "rudra",
+    mode: "light",
     range: "30d",
     q: "",
+    searchMode: "feed",       // feed | all | live
     sources: new Set(),
     topics: new Set(),
     items: [],
     meta: null,
+    liveItems: [],
+    liveMeta: null,
+    liveLoading: false,
+    liveError: "",
     tab: "feed",
     saved: [],
     savedMeta: null,
@@ -31,11 +37,13 @@
     selected: null,
     drawerOpen: false,
     ai: null,
+    topicKeywords: null,
     models: [],
     aiAlertSig: "",
     settingsOpen: false,
     loading: true,
     refreshing: false,
+    cancelling: false,
     pollTimer: null,
     toastTimer: null,
     searchTimer: null,
@@ -50,7 +58,7 @@
     if (!b) return key;
     const reg = (b.vocab && b.vocab[state.vocab]) || {};
     if (reg[key] != null) return reg[key];
-    const other = (b.vocab && b.vocab[state.vocab === "vedanta" ? "hacker" : "vedanta"]) || {};
+    const other = (b.vocab && b.vocab[state.vocab === "ardent" ? "arson" : "ardent"]) || {};
     if (other[key] != null) return other[key];
     if (b.fixed && b.fixed[key] != null) return b.fixed[key];
     return key;
@@ -80,43 +88,49 @@
   }
 
   function applyModeArt() {
-    // Each register has its own icon + backdrop: hacker = red ritual candles,
-    // vedanta = the diya/candle. Swap brand mark and favicon with the theme.
-    const mode = state.vocab === "hacker" ? "hacker" : "vedanta";
+    // Single RedHarvest brand mark; the register toggle no longer swaps art.
     const brand = $(".brand-sigil");
-    if (brand) brand.src = "/static/icon-" + mode + "-64.png";
-    const ico = $("#favicon-ico");
-    if (ico) ico.href = "/static/favicon-" + mode + ".ico";
-    const png = $("#favicon-png");
-    if (png) png.href = "/static/favicon-" + mode + "-32.png";
-    const touch = $("#apple-touch-icon");
-    if (touch) touch.href = "/static/apple-touch-icon-" + mode + ".png";
+    if (brand) brand.src = "/static/icon-64.png";
+  }
+
+  const SUN_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8" stroke-linecap="round"/></svg>';
+  const MOON_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">' +
+    '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" stroke-linejoin="round"/></svg>';
+
+  function applyColorMode() {
+    if (!state.boot) return;
+    document.body.dataset.colorMode = state.mode;
+    const dark = state.mode === "dark";
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", dark ? "#101011" : "#f7f6f3");
+    const label = $("#theme-label");
+    if (label) label.textContent = t(dark ? "mode_dark" : "mode_light");
+    const icon = $("#theme-icon");
+    if (icon) icon.innerHTML = dark ? SUN_ICON : MOON_ICON;
+    const btn = $("#theme-toggle");
+    if (btn) btn.setAttribute("aria-pressed", dark ? "true" : "false");
   }
 
   function applyTheme() {
-    const b = state.boot;
-    if (!b) return;
-    const theme = (b.themes && b.themes[state.theme]) || null;
-    const root = document.documentElement;
-    if (theme && theme.css_vars) {
-      Object.entries(theme.css_vars).forEach(([k, v]) => {
-        if (k.startsWith("--") && typeof v === "string") root.style.setProperty(k, v);
-      });
-    }
+    if (!state.boot) return;
     document.body.dataset.theme = state.theme;
     document.body.dataset.vocab = state.vocab;
-    document.body.dataset.motif = (theme && theme.templates && theme.templates.motif) || "scanlines";
+    document.body.dataset.motif = "none";
     applyModeArt();
+    applyColorMode();
   }
 
-  function saveVocabPref(vocab) {
-    // Server-side persistence (data/prefs.json) so the last chosen register
-    // survives app restarts even if browser storage is cleared/private.
+  function savePrefsPref(payload) {
+    // Server-side persistence (data/prefs.json) so chosen look survives
+    // app restarts even if browser storage is cleared/private.
     try {
       fetch("/api/prefs", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ vocab: vocab }),
+        body: JSON.stringify(payload),
       }).catch(() => {});
     } catch (e) { /* ignore */ }
   }
@@ -129,28 +143,45 @@
       if (mapped && state.boot.themes && state.boot.themes[mapped]) state.theme = mapped;
     }
     if (persist !== false) {
-      try { localStorage.setItem("neti_vocab", vocab); } catch (e) { /* ignore */ }
-      saveVocabPref(vocab);
+      try { localStorage.setItem("redharvest_vocab", vocab); } catch (e) { /* ignore */ }
+      savePrefsPref({ vocab: vocab });
     }
     applyTheme();
     renderAll();
   }
 
   function toggleVocab() {
-    setVocab(state.vocab === "vedanta" ? "hacker" : "vedanta");
+    setVocab(state.vocab === "ardent" ? "arson" : "ardent");
+  }
+
+  function setColorMode(mode, persist) {
+    if (mode !== "light" && mode !== "dark") return;
+    state.mode = mode;
+    if (persist !== false) {
+      try { localStorage.setItem("redharvest_mode", mode); } catch (e) { /* ignore */ }
+      savePrefsPref({ mode: mode });
+    }
+    applyColorMode();
+  }
+
+  function toggleColorMode() {
+    setColorMode(state.mode === "dark" ? "light" : "dark");
   }
 
   /* ---------------------------------------------------------------------- */
   /* First-visit banner                                                     */
   /* ---------------------------------------------------------------------- */
   // The <html> class is set by the inline head script before first paint.
-  // Text resolves through t("banner"); it leaves on any key/click/touch OR
-  // after 3 seconds of inactivity (pointer/touch/wheel movement resets the
-  // idle timer). Then the veil fades out (230ms) and the app is revealed.
-  // Dismissal is stored in localStorage ("neti_seen") = the server's per-launch
-  // id, so the banner shows on every app start (login auto-run included) but
-  // not on reloads within the same running launch.
+  // Text resolves through t("banner") and is typed out letter by letter with
+  // a blinking caret (not dropped in as a preset block). The veil leaves on
+  // any key/click/touch OR after 3 seconds of inactivity once typing ends
+  // (pointer/touch/wheel movement resets the idle timer). Then the veil fades
+  // out (230ms) and the app is revealed. Dismissal is stored in localStorage
+  // ("redharvest_seen") = the server's per-launch id, so the banner shows on
+  // every app start (login auto-run included) but not on reloads within the
+  // same running launch.
   const BANNER_IDLE_MS = 3000;
+  const BANNER_TYPE_MS = 58;
   const BANNER_ACTIVITY_EVENTS = ["pointermove", "mousemove", "touchmove", "wheel"];
 
   function firstVisitActive() {
@@ -165,11 +196,14 @@
       document.documentElement.classList.remove("first-visit-active");
       return;
     }
-    text.textContent = t("banner");
+    const full = t("banner") || "";
+    const chars = Array.from(full);
     const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     let dismissed = false;
     let armed = false;
     let idleTimer = null;
+    let typeTimer = null;
+    let typed = 0;
 
     const clearIdle = () => {
       if (idleTimer !== null) {
@@ -189,30 +223,24 @@
       resetIdle();
     };
 
-    const armListeners = () => {
-      if (dismissed || armed) return;
-      armed = true;
-      document.addEventListener("keydown", dismiss, { capture: true, once: true });
-      overlay.addEventListener("click", dismiss, { once: true });
-      overlay.addEventListener("touchstart", dismiss, { once: true, passive: true });
-      BANNER_ACTIVITY_EVENTS.forEach((evt) => {
-        window.addEventListener(evt, onActivity, { passive: true });
-      });
-      resetIdle();
-    };
-
     const dismiss = () => {
       if (dismissed) return;
       dismissed = true;
       clearIdle();
+      if (typeTimer !== null) {
+        clearTimeout(typeTimer);
+        typeTimer = null;
+      }
       document.removeEventListener("keydown", dismiss, true);
+      document.removeEventListener("keydown", skipToEnd, true);
       overlay.removeEventListener("click", dismiss);
+      overlay.removeEventListener("click", skipToEnd);
       overlay.removeEventListener("touchstart", dismiss);
       BANNER_ACTIVITY_EVENTS.forEach((evt) => {
         window.removeEventListener(evt, onActivity);
       });
       const launchId = (state.boot && state.boot.launch_id) || "1";
-      try { localStorage.setItem("neti_seen", launchId); } catch (e) { /* ignore */ }
+      try { localStorage.setItem("redharvest_seen", launchId); } catch (e) { /* ignore */ }
 
       const finish = () => {
         document.documentElement.classList.remove("first-visit-active");
@@ -234,16 +262,65 @@
       setTimeout(once, 300); // fallback if transitionend never fires
     };
 
+    const armListeners = () => {
+      if (dismissed || armed) return;
+      armed = true;
+      document.removeEventListener("keydown", skipToEnd, true);
+      overlay.removeEventListener("click", skipToEnd);
+      document.addEventListener("keydown", dismiss, { capture: true, once: true });
+      overlay.addEventListener("click", dismiss, { once: true });
+      overlay.addEventListener("touchstart", dismiss, { once: true, passive: true });
+      BANNER_ACTIVITY_EVENTS.forEach((evt) => {
+        window.addEventListener(evt, onActivity, { passive: true });
+      });
+      resetIdle();
+    };
+
+    const finishTyping = () => {
+      if (typeTimer !== null) {
+        clearTimeout(typeTimer);
+        typeTimer = null;
+      }
+      typed = chars.length;
+      text.textContent = full;
+    };
+
+    const skipToEnd = () => {
+      if (dismissed || armed) return;
+      finishTyping();
+      armListeners();
+    };
+
+    const typeNext = () => {
+      if (dismissed) return;
+      if (typed >= chars.length) {
+        typeTimer = null;
+        armListeners();
+        return;
+      }
+      const ch = chars[typed];
+      typed += 1;
+      text.textContent = chars.slice(0, typed).join("");
+      const pause = /[.,;:—…]/.test(ch) ? 150 : 0;
+      typeTimer = setTimeout(typeNext, BANNER_TYPE_MS + pause);
+    };
+
     if (reduced) {
+      text.textContent = full;
       overlay.classList.add("show");
       armListeners();
       return;
     }
-    // Subtle 300ms text fade-in, then the veil becomes dismissible.
+
+    // Fade the veil in, then type the greeting with a blinking caret.
+    // Any input skips ahead to the full line; the idle timer starts after.
+    text.textContent = "";
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         overlay.classList.add("show");
-        setTimeout(armListeners, 300);
+        overlay.addEventListener("click", skipToEnd, { once: true });
+        document.addEventListener("keydown", skipToEnd, { capture: true, once: true });
+        typeTimer = setTimeout(typeNext, 300);
       });
     });
   }
@@ -289,7 +366,10 @@
   }
 
   async function api(path, opts) {
-    const res = await fetch(path, Object.assign({ headers: { Accept: "application/json" } }, opts || {}));
+    const base = { headers: { Accept: "application/json" } };
+    const merged = Object.assign(base, opts || {});
+    if (opts && opts.headers) merged.headers = Object.assign({ Accept: "application/json" }, opts.headers);
+    const res = await fetch(path, merged);
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     if (!res.ok) {
@@ -317,12 +397,23 @@
   function updateRefreshUI() {
     const btn = $("#refresh-btn");
     const label = $("#refresh-label");
-    if (!btn || !label) return;
-    const running = !!state.refreshing;
-    label.textContent = running ? t("refresh_running") : t("refresh");
-    label.setAttribute("data-vocab", running ? "refresh_running" : "refresh");
-    btn.classList.toggle("running", running);
-    btn.disabled = running;
+    if (btn && label) {
+      const running = !!state.refreshing;
+      label.textContent = running ? t("refresh_running") : t("refresh");
+      label.setAttribute("data-vocab", running ? "refresh_running" : "refresh");
+      btn.classList.toggle("running", running);
+      btn.disabled = running;
+    }
+    const stop = $("#stop-btn");
+    const stopLabel = $("#stop-label");
+    if (stop && stopLabel) {
+      const running = !!state.refreshing;
+      stop.classList.toggle("hidden", !running);
+      stop.disabled = !running || !!state.cancelling;
+      const k = state.cancelling ? "stop_requested" : "stop";
+      stopLabel.textContent = t(k);
+      stopLabel.setAttribute("data-vocab", k);
+    }
   }
 
   function renderModeButtons() {
@@ -331,6 +422,64 @@
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     });
+  }
+
+  function searchPlaceholderKey() {
+    if (state.searchMode === "all") return "search_placeholder_all";
+    if (state.searchMode === "live") return "search_placeholder_live";
+    return "search_placeholder_feed";
+  }
+
+  function searchNoteKey() {
+    if (state.searchMode === "all") return "search_all_note";
+    if (state.searchMode === "live") return "search_live_note";
+    return "";
+  }
+
+  function renderSearchModes() {
+    $$(".seg-btn[data-search-mode]").forEach((btn) => {
+      const active = btn.dataset.searchMode === state.searchMode;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const input = $("#search-input");
+    if (input) input.placeholder = t(searchPlaceholderKey());
+    const note = $("#search-mode-note");
+    if (note) {
+      const key = searchNoteKey();
+      note.textContent = key ? t(key) : "";
+      note.classList.toggle("hidden", !key);
+    }
+    document.body.dataset.searchMode = state.searchMode;
+  }
+
+  function setSearchMode(mode) {
+    if (mode !== "feed" && mode !== "all" && mode !== "live") return;
+    if (state.searchMode === mode) {
+      if (mode === "live" && state.q) liveSearch();
+      else if (mode !== "live") loadItems();
+      return;
+    }
+    state.searchMode = mode;
+    state.tab = "feed";
+    if (mode === "live") {
+      state.liveItems = [];
+      state.liveMeta = null;
+      state.liveError = "";
+    }
+    renderSearchModes();
+    renderTabs();
+    if (mode === "live") {
+      if (state.q) liveSearch();
+      else renderFeed();
+    } else {
+      loadItems();
+    }
+  }
+
+  function runSearchNow() {
+    if (state.searchMode === "live") liveSearch();
+    else loadItems();
   }
 
   function renderSourceToggles() {
@@ -355,21 +504,52 @@
         '" data-source="' + esc(src) + '" aria-pressed="' + (active ? "true" : "false") + '"' +
         ' title="' + esc(t("source")) + " " + esc(src) + '">' +
         "<span>" + badge + "</span>" +
-        '<span class="src-n">' + esc(String(n)) + "</span>" +
+        '<span class="chip-n">' + esc(String(n)) + "</span>" +
         "</button>"
       );
     });
     host.innerHTML = parts.join("");
   }
 
+  function renderCollectorSettings() {
+    const host = $("#collector-toggles");
+    if (!host || !state.boot) return;
+    const list = state.boot.collectors || [];
+    if (!list.length) {
+      host.innerHTML = '<p class="settings-hint">' + esc(t("settings_not_configured")) + "</p>";
+      return;
+    }
+    host.innerHTML = list.map((c) => {
+      const badge = tf("source_" + c.source) || c.source || "";
+      const title = c.label || c.name || "";
+      const desc = c.description || "";
+      return (
+        '<label class="collector-row' + (c.enabled ? " on" : "") + '">' +
+          '<span class="collector-badge">' + esc(badge) + "</span>" +
+          '<span class="collector-text">' +
+            '<span class="collector-name">' + esc(title) + "</span>" +
+            '<span class="collector-desc">' + esc(desc) + "</span>" +
+          "</span>" +
+          '<input type="checkbox" class="collector-switch" data-collector="' + esc(c.name) + '"' +
+            (c.enabled ? " checked" : "") + ' aria-label="' + esc(title) + '">' +
+        "</label>"
+      );
+    }).join("");
+  }
+
   function renderTopicChips() {
     const host = $("#topic-chips");
     if (!host || !state.boot) return;
+    const counts = (state.stats && state.stats.totals && state.stats.totals.by_topic) || {};
     host.innerHTML = (state.boot.topic_vocab || []).map((tag) => {
       const active = state.topics.has(tag);
+      const n = counts[tag] != null ? counts[tag] : 0;
       return (
         '<button type="button" class="chip' + (active ? " active" : "") + '" data-topic="' + esc(tag) + '"' +
-        ' aria-pressed="' + (active ? "true" : "false") + '">' + esc(tag) + "</button>"
+        ' aria-pressed="' + (active ? "true" : "false") + '">' +
+        "<span>" + esc(tag) + "</span>" +
+        '<span class="chip-n">' + esc(String(n)) + "</span>" +
+        "</button>"
       );
     }).join("");
   }
@@ -386,6 +566,25 @@
         ' aria-pressed="' + (active ? "true" : "false") + '">' + esc(t(keys[r])) + "</button>"
       );
     }).join("");
+  }
+
+  function filterChanged() {
+    if (state.searchMode !== "feed") {
+      state.searchMode = "feed";
+      renderSearchModes();
+    }
+    renderSourceToggles();
+    renderTopicChips();
+    renderRangeToggles();
+    setTab("feed");
+    loadItems();
+  }
+
+  function resetFilters() {
+    state.sources.clear();
+    state.topics.clear();
+    state.range = (state.boot && state.boot.default_range) || "30d";
+    filterChanged();
   }
 
   /* ---------------------------------------------------------------------- */
@@ -491,7 +690,7 @@
     if (res && res.watchlist) state.watchlist = res.watchlist;
     renderWatchlist();
     toast(t(okKey));
-    await Promise.all([loadItems(), loadStats()]);
+    await Promise.all([reloadFeed(), loadStats()]);
     if (state.drawerOpen && state.selected) renderDrawer();
   }
 
@@ -607,6 +806,9 @@
     }
     const tchips = (it.topic_tags || []).map((tag) => '<span class="tchip">' + esc(tag) + "</span>").join("");
     const isSaved = !!it.saved;
+    const summary = (it.summary || "").trim();
+    const desc = (it.description || "").trim();
+    const blurb = summary || (desc.length > 260 ? desc.slice(0, 260) + "…" : desc);
     return (
       '<article class="' + cls.join(" ") + '" data-id="' + esc(it.id) + '" tabindex="0">' +
         '<div class="row-score">' +
@@ -620,6 +822,7 @@
             hitPill +
             '<a class="row-title" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.title) + "</a>" +
           "</div>" +
+          (blurb ? '<p class="row-blurb">' + esc(blurb) + "</p>" : "") +
           '<div class="row-why">' + whyHTML(it) + "</div>" +
           (ai && ai.keep && ai.reason
             ? '<div class="row-ai"><span class="ai-tag">' + esc(t("ai_rationale")) + "</span>" + esc(ai.reason) + "</div>"
@@ -644,19 +847,73 @@
     );
   }
 
+  function liveRowHTML(it, idx) {
+    const url = safeUrl(it.url);
+    const bits = [];
+    if (it.domain) bits.push('<span class="meta-item">' + esc(it.domain) + "</span>");
+    if (it.provider) bits.push('<span class="meta-item">' + esc(it.provider) + "</span>");
+    const meta = bits.join('<span class="meta-sep">' + esc(tf("sep")) + "</span>");
+    return (
+      '<article class="row live-row" data-live-idx="' + esc(String(idx)) + '">' +
+        '<div class="row-score live-score"><span class="live-pill">' + esc(t("live_badge")) + "</span></div>" +
+        '<div class="row-main">' +
+          '<div class="row-top">' +
+            '<span class="badge src-WEB">' + esc(tf("source_WEB")) + "</span>" +
+            '<a class="row-title" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.title) + "</a>" +
+          "</div>" +
+          (it.snippet ? '<p class="row-blurb">' + esc(it.snippet) + "</p>" : "") +
+          '<div class="row-meta">' + meta + "</div>" +
+        "</div>" +
+        '<div class="row-side">' +
+          '<span class="row-date">' + esc(it.published || "") + "</span>" +
+          '<a class="btn btn-small" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(t("open")) + " ↗</a>" +
+        "</div>" +
+      "</article>"
+    );
+  }
+
   function renderFeed() {
     const host = $("#feed");
     if (!host) return;
-    const watchActive = state.watchlist.length > 0;
-    host.classList.toggle("watchlist-active", watchActive);
+    host.classList.toggle("watchlist-active", state.watchlist.length > 0 && state.tab !== "saved" && state.searchMode === "feed");
     const savedTab = state.tab === "saved";
-    const list = savedTab ? state.saved : state.items;
-    if (state.loading && !list.length) {
-      host.innerHTML = '<div class="feed-loading">' + esc(t("loading")) + "</div>";
-    } else if (!list.length) {
-      host.innerHTML = '<div class="feed-empty">' + esc(savedTab ? t("saved_empty") : t("empty")) + "</div>";
+    const live = !savedTab && state.searchMode === "live";
+    host.classList.toggle("live-mode", live);
+    host.classList.toggle("all-mode", !savedTab && state.searchMode === "all");
+    if (savedTab) {
+      const list = state.saved;
+      if (state.loading && !list.length) {
+        host.innerHTML = '<div class="feed-loading">' + esc(t("loading")) + "</div>";
+      } else if (!list.length) {
+        host.innerHTML = '<div class="feed-empty">' + esc(t("saved_empty")) + "</div>";
+      } else {
+        host.innerHTML = list.map(rowHTML).join("");
+      }
+    } else if (live) {
+      if (state.liveLoading) {
+        host.innerHTML = '<div class="feed-loading">' + esc(t("live_running")) + "</div>";
+      } else if (state.liveError) {
+        const needsKey = /configured|API key|missing/i.test(state.liveError);
+        host.innerHTML =
+          '<div class="feed-empty feed-error"><strong>' + esc(t("live_error")) + "</strong><br>" +
+          esc(state.liveError) +
+          (needsKey ? "<br>" + esc(t("live_needs_key")) : "") +
+          "</div>";
+      } else if (!state.liveItems.length) {
+        host.innerHTML = '<div class="feed-empty">' +
+          esc(state.q ? t("live_empty") : t("search_live_note")) + "</div>";
+      } else {
+        host.innerHTML = state.liveItems.map(liveRowHTML).join("");
+      }
     } else {
-      host.innerHTML = list.map(rowHTML).join("");
+      const list = state.items;
+      if (state.loading && !list.length) {
+        host.innerHTML = '<div class="feed-loading">' + esc(t("loading")) + "</div>";
+      } else if (!list.length) {
+        host.innerHTML = '<div class="feed-empty">' + esc(t("empty")) + "</div>";
+      } else {
+        host.innerHTML = list.map(rowHTML).join("");
+      }
     }
     renderFeedSummary();
   }
@@ -665,14 +922,34 @@
     const el = $("#feed-summary");
     if (!el) return;
     const savedTab = state.tab === "saved";
-    const meta = savedTab ? state.savedMeta : state.meta;
-    if (!meta) { el.textContent = ""; return; }
     const sep = " " + tf("sep") + " ";
+    if (savedTab) {
+      const meta = state.savedMeta;
+      if (!meta) { el.textContent = ""; return; }
+      const parts = [(meta.total != null ? meta.total : state.saved.length) + " " + t("saved")];
+      if (state.watchlist.length) parts.push((meta.hits_in_view || 0) + " " + t("watchlist_hit"));
+      el.textContent = parts.join(sep);
+      return;
+    }
+    if (state.searchMode === "live") {
+      if (state.liveLoading) { el.textContent = t("live_running"); return; }
+      if (state.liveError) { el.textContent = t("live_error"); return; }
+      if (state.liveMeta) {
+        const parts = [(state.liveMeta.count || 0) + " " + t("results_live")];
+        if (state.liveMeta.provider) parts.push(state.liveMeta.provider);
+        el.textContent = parts.join(sep);
+      } else {
+        el.textContent = "";
+      }
+      return;
+    }
+    const meta = state.meta;
+    if (!meta) { el.textContent = ""; return; }
     const parts = [];
-    const total = meta.total != null ? meta.total : (savedTab ? state.saved.length : state.items.length);
-    parts.push(total + " " + t(savedTab ? "saved" : "feed"));
-    if (state.watchlist.length) parts.push((meta.hits_in_view || 0) + " " + t("watchlist_hit"));
-    if (!savedTab) parts.push(t("score") + " ≥ " + meta.threshold);
+    const total = meta.total != null ? meta.total : state.items.length;
+    parts.push(total + " " + t(state.searchMode === "all" ? "results_all" : "results"));
+    if (state.watchlist.length && state.searchMode === "feed") parts.push((meta.hits_in_view || 0) + " " + t("watchlist_hit"));
+    if (state.searchMode === "feed") parts.push(t("score") + " ≥ " + meta.threshold);
     el.textContent = parts.join(sep);
   }
 
@@ -684,7 +961,14 @@
     });
     const fc = $("#tab-feed-count");
     const sc = $("#tab-saved-count");
-    if (fc) fc.textContent = state.meta && state.meta.total != null ? String(state.meta.total) : "";
+    if (fc) {
+      let n = "";
+      if (state.tab === "feed" || !state.tab || state.searchMode === "live") {
+        if (state.searchMode === "live") n = state.liveMeta ? String(state.liveMeta.count || 0) : "";
+        else if (!state.searchMode || state.searchMode !== "live") n = state.meta && state.meta.total != null ? String(state.meta.total) : "";
+      }
+      fc.textContent = n;
+    }
     if (sc) {
       sc.textContent = state.savedMeta
         ? String(state.saved.length)
@@ -692,8 +976,11 @@
     }
     const heading = $("#feed-heading");
     if (heading) {
-      heading.setAttribute("data-vocab", state.tab === "saved" ? "saved" : "feed");
-      heading.textContent = t(state.tab === "saved" ? "saved" : "feed");
+      const key = state.tab === "saved" ? "saved"
+        : state.searchMode === "live" ? "search_mode_live"
+        : state.searchMode === "all" ? "search_mode_unfiltered" : "feed";
+      heading.setAttribute("data-vocab", key);
+      heading.textContent = t(key);
     }
   }
 
@@ -773,7 +1060,7 @@
       host.innerHTML = alerts.map((a) => (
         '<div class="banner ai-banner" data-kind="' + esc(a.kind || "error") + '">' +
           '<span class="ai-alert-msg">' + esc(aiAlertText(a)) + "</span>" +
-          '<button type="button" class="btn ai-alert-open" data-open-settings="1">' + esc(t("ai_alert_open")) + "</button>" +
+          '<button type="button" class="btn btn-small ai-alert-open" data-open-settings="1">' + esc(t("ai_alert_open")) + "</button>" +
         "</div>"
       )).join("");
     }
@@ -804,6 +1091,108 @@
     state.aiAlertSig = sig;
   }
 
+  async function toggleCollector(name, enabled) {
+    try {
+      const res = await api("/api/collectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ name: name, enabled: !!enabled }),
+      });
+      if (state.boot) state.boot.collectors = res.collectors || [];
+      renderCollectorSettings();
+      renderHealth();
+      await Promise.all([loadHealth(), loadStats()]);
+    } catch (e) {
+      renderCollectorSettings();
+      toast(t("error") + " " + e.message, true);
+    }
+  }
+
+  function normalizeTopicKeywords() {
+    if (!state.topicKeywords) {
+      state.topicKeywords = (state.boot && state.boot.topic_keywords) || {};
+    }
+    return state.topicKeywords;
+  }
+
+  function fillTopicKeywordSelect() {
+    const sel = $("#tk-topic");
+    if (!sel || !state.boot) return;
+    const topics = state.boot.topic_vocab || [];
+    const cur = sel.value;
+    sel.innerHTML = topics.map((tag) =>
+      '<option value="' + esc(tag) + '">' + esc(tag) + "</option>"
+    ).join("");
+    if (cur && topics.indexOf(cur) !== -1) sel.value = cur;
+  }
+
+  function renderTopicKeywords() {
+    const host = $("#tk-list");
+    if (!host || !state.boot) return;
+    fillTopicKeywordSelect();
+    const data = normalizeTopicKeywords();
+    const topics = (state.boot.topic_vocab || []).filter((tag) => (data[tag] || []).length);
+    if (!topics.length) {
+      host.innerHTML = '<p class="tk-empty">' + esc(t("keywords_empty")) + "</p>";
+      return;
+    }
+    host.innerHTML = topics.map((tag) =>
+      '<div class="tk-group"><span class="tk-topic">' + esc(tag) + "</span>" +
+      (data[tag] || []).map((kw) =>
+        '<button type="button" class="tk-chip" data-tk-topic="' + esc(tag) +
+        '" data-tk-keyword="' + esc(kw) + '" title="' + esc(t("watchlist_remove")) + '">' +
+        esc(kw) + ' <span aria-hidden="true">×</span></button>'
+      ).join("") + "</div>"
+    ).join("");
+  }
+
+  async function addTopicKeyword() {
+    const sel = $("#tk-topic");
+    const input = $("#tk-keyword");
+    const status = $("#tk-status");
+    const topic = sel ? sel.value : "";
+    const keyword = input ? input.value.trim() : "";
+    if (!topic || !keyword) return;
+    try {
+      const res = await api("/api/topics/keywords", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ topic: topic, keyword: keyword }),
+      });
+      state.topicKeywords = res.topics || {};
+      if (state.boot) state.boot.topic_keywords = state.topicKeywords;
+      if (input) { input.value = ""; input.focus(); }
+      renderTopicKeywords();
+      if (status) {
+        status.textContent = t("keyword_added");
+        status.className = "settings-save-status ok";
+      }
+    } catch (e) {
+      if (status) {
+        status.textContent = t("settings_save_failed");
+        status.className = "settings-save-status fail";
+      }
+      toast(t("error") + " " + e.message, true);
+    }
+  }
+
+  async function removeTopicKeyword(topic, keyword) {
+    const status = $("#tk-status");
+    try {
+      const qs = "topic=" + encodeURIComponent(topic) + "&keyword=" + encodeURIComponent(keyword);
+      const res = await api("/api/topics/keywords?" + qs, { method: "DELETE" });
+      state.topicKeywords = res.topics || {};
+      if (state.boot) state.boot.topic_keywords = state.topicKeywords;
+      renderTopicKeywords();
+      if (status) {
+        status.textContent = t("keyword_removed");
+        status.className = "settings-save-status ok";
+      }
+    } catch (e) {
+      toast(t("error") + " " + e.message, true);
+    }
+  }
+
   function fillSelect(sel, names, value) {
     if (!sel) return;
     const opts = (names || []).slice();
@@ -828,12 +1217,33 @@
     exa: "https://api.exa.ai/search",
     generic: "https://your-search-api.example/search",
   };
-  const LLM_BASE_DEFAULTS = { openai_compatible: "https://api.tokenrouter.com/v1" };
+  const LLM_BASE_DEFAULTS = {
+    openai_compatible: "",
+    tokenrouter: "https://api.tokenrouter.com/v1",
+    openrouter: "https://openrouter.ai/api/v1",
+    deepseek: "https://api.deepseek.com/v1",
+    openai: "https://api.openai.com/v1",
+    groq: "https://api.groq.com/openai/v1",
+    together: "https://api.together.xyz/v1",
+    fireworks: "https://api.fireworks.ai/inference/v1",
+    mistral: "https://api.mistral.ai/v1",
+    xai: "https://api.x.ai/v1",
+    gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
+    ollama: "http://localhost:11434/v1",
+  };
 
-  function refreshBasePlaceholders() {
+  function refreshBasePlaceholders(syncLlmDefault) {
     const llmSel = $("#llm-provider");
     const llmUrl = $("#llm-base-url");
-    if (llmSel && llmUrl) llmUrl.placeholder = LLM_BASE_DEFAULTS[llmSel.value] || "https://.../v1";
+    if (llmSel && llmUrl) {
+      const def = LLM_BASE_DEFAULTS[llmSel.value] || "";
+      llmUrl.placeholder = def || "https://.../v1";
+      if (syncLlmDefault) {
+        const cur = llmUrl.value.trim();
+        const known = Object.values(LLM_BASE_DEFAULTS);
+        if (!cur || known.indexOf(cur) !== -1) llmUrl.value = def;
+      }
+    }
     const srSel = $("#search-provider");
     const srUrl = $("#search-base-url");
     if (srSel && srUrl) srUrl.placeholder = SEARCH_BASE_DEFAULTS[srSel.value] || "";
@@ -848,6 +1258,16 @@
     if (!hint) return;
     const typed = input && input.value.trim();
     hint.textContent = typed ? t("settings_key_unsaved") : keyHint(stored);
+  }
+
+  function renderClearKeyButtons() {
+    const ai = aiState() || {};
+    const llm = ai.llm || {};
+    const search = ai.search || {};
+    const llmBtn = $("#llm-clear-key");
+    const srBtn = $("#search-clear-key");
+    if (llmBtn) llmBtn.disabled = !(llm.api_key_set && llm.api_key_source === "file");
+    if (srBtn) srBtn.disabled = !(search.api_key_set && search.api_key_source === "file");
   }
 
   function populateSettings() {
@@ -878,10 +1298,17 @@
     refreshBasePlaceholders();
     refreshKeyHint("llm");
     refreshKeyHint("search");
+    renderClearKeyButtons();
+    renderCollectorSettings();
+    renderTopicKeywords();
     ["#llm-test-result", "#search-test-result", "#llm-models-result"].forEach((sel) => {
       const el = $(sel);
       if (el) { el.textContent = ""; el.className = "settings-test mono"; }
     });
+    const tkStatus = $("#tk-status");
+    if (tkStatus) { tkStatus.textContent = ""; tkStatus.className = "settings-save-status"; }
+    const saveStatus = $("#settings-save-status");
+    if (saveStatus) { saveStatus.textContent = ""; saveStatus.className = "settings-save-status"; }
     renderAiAlerts();
     const st = $("#settings-status");
     if (st) {
@@ -948,20 +1375,45 @@
     if (state.settingsOpen) populateSettings();
   }
 
+  async function persistAi(payload) {
+    const res = await api("/api/ai/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(payload),
+    });
+    state.ai = res;
+    if (state.boot) state.boot.ai = res;
+    return res;
+  }
+
   async function saveAiSettings(ev) {
     if (ev) ev.preventDefault();
+    const statusEl = $("#settings-save-status");
+    if (statusEl) { statusEl.className = "settings-save-status"; statusEl.textContent = ""; }
     try {
-      const res = await api("/api/ai/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ llm: readLlmForm(), search: readSearchForm(), discovery: readDiscoveryForm() }),
+      await persistAi({
+        llm: readLlmForm(),
+        search: readSearchForm(),
+        discovery: readDiscoveryForm(),
       });
-      state.ai = res;
-      if (state.boot) state.boot.ai = res;
+      populateSettings();
+      const s = $("#settings-save-status");
+      if (s) { s.className = "settings-save-status ok"; s.textContent = t("settings_saved"); }
+      renderAiAlerts();
+      toast(t("settings_saved"));
+    } catch (e) {
+      const s = $("#settings-save-status");
+      if (s) { s.className = "settings-save-status fail"; s.textContent = t("settings_save_failed") + ": " + e.message; }
+      toast(t("error") + " " + e.message, true);
+    }
+  }
+
+  async function clearAiKey(section) {
+    try {
+      await persistAi({ [section]: { clear_key: true } });
       populateSettings();
       renderAiAlerts();
-      setSettingsOpen(false);
-      toast(t("success"));
+      toast(t("settings_key_cleared"));
     } catch (e) {
       toast(t("error") + " " + e.message, true);
     }
@@ -970,7 +1422,7 @@
   async function testAi(section) {
     const isLlm = section === "llm";
     const btn = $(isLlm ? "#llm-test-btn" : "#search-test-btn");
-    const out = $(isLlm ? "#llm-test-result" : "#search-test-result");
+    let out = $(isLlm ? "#llm-test-result" : "#search-test-result");
     if (!btn || !out) return;
     const cfg = isLlm ? readLlmForm() : readSearchForm();
     btn.disabled = true;
@@ -982,18 +1434,40 @@
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ section, config: cfg }),
       });
+      const ai = aiState();
+      if (ai && res && res.health) ai.health = res.health;
+      renderAiAlerts();
       if (res && res.ok) {
         const lat = res.latency_ms != null ? " · " + res.latency_ms + "ms" : "";
-        out.className = "settings-test mono ok";
-        out.textContent = t("settings_test_ok") + lat;
+        let persisted = false;
+        let saveErr = "";
+        try {
+          await persistAi({ [section]: cfg });
+          persisted = true;
+        } catch (e) {
+          saveErr = e.message;
+        }
+        if (persisted) {
+          // Refresh fields/hints so the newly saved key shows as stored and
+          // the password field is cleared; keep the test verdict visible.
+          populateSettings();
+          out = $(isLlm ? "#llm-test-result" : "#search-test-result");
+          if (out) {
+            out.className = "settings-test mono ok";
+            out.textContent = t("settings_test_saved") + lat;
+          }
+        } else {
+          out = $(isLlm ? "#llm-test-result" : "#search-test-result");
+          if (out) {
+            out.className = "settings-test mono ok";
+            out.textContent = t("settings_test_ok") + lat + " · " + t("settings_save_failed") + ": " + saveErr;
+          }
+        }
       } else {
         const kindLabel = res && res.kind ? " · " + t(AI_ALERT_KEYS[res.kind] || "ai_alert_error") : "";
         out.className = "settings-test mono fail";
         out.textContent = t("settings_test_fail") + kindLabel + " · " + ((res && res.error) || "");
       }
-      const ai = aiState();
-      if (ai && res && res.health) ai.health = res.health;
-      renderAiAlerts();
     } catch (e) {
       out.className = "settings-test mono fail";
       out.textContent = t("settings_test_fail") + " · " + e.message;
@@ -1003,7 +1477,7 @@
 
   async function fetchModels() {
     const btn = $("#llm-models-btn");
-    const out = $("#llm-models-result");
+    let out = $("#llm-models-result");
     if (!btn || !out) return;
     btn.disabled = true;
     out.className = "settings-test mono";
@@ -1016,15 +1490,33 @@
       });
       if (res && res.ok) {
         state.models = res.models || [];
-        const dl = $("#llm-model-list");
-        if (dl) dl.innerHTML = state.models.map((m) => '<option value="' + esc(m) + '"></option>').join("");
         const modelInput = $("#llm-model");
         if (modelInput && !modelInput.value) {
           if (res.current) modelInput.value = res.current;
           else if (state.models.length === 1) modelInput.value = state.models[0];
         }
-        out.className = "settings-test mono ok";
-        out.textContent = t("settings_models_ok") + " · " + state.models.length;
+        let persisted = false;
+        let saveErr = "";
+        try {
+          await persistAi({ llm: readLlmForm() });
+          persisted = true;
+        } catch (e) {
+          saveErr = e.message;
+        }
+        if (persisted) {
+          populateSettings();
+          out = $("#llm-models-result");
+          if (out) {
+            out.className = "settings-test mono ok";
+            out.textContent = t("settings_models_ok") + " · " + state.models.length + " · " + t("settings_saved");
+          }
+        } else {
+          out = $("#llm-models-result");
+          if (out) {
+            out.className = "settings-test mono ok";
+            out.textContent = t("settings_models_ok") + " · " + state.models.length + " · " + t("settings_save_failed") + ": " + saveErr;
+          }
+        }
       } else {
         out.className = "settings-test mono fail";
         out.textContent = t("settings_models_fail") + " · " + ((res && res.error) || "");
@@ -1042,6 +1534,7 @@
     renderTabs();
     if (tab === "saved") loadSaved();
     renderFeed();
+    updateRefreshUI();
   }
 
   /* ---------------------------------------------------------------------- */
@@ -1081,7 +1574,7 @@
   async function shareItem(it) {
     if (!it) return;
     const text = shareText(it);
-    const title = it.title || "Neti";
+    const title = it.title || "RedHarvest";
     // Native share sheet where available (mobile); desktop mostly falls to copy.
     if (navigator.share) {
       try {
@@ -1126,7 +1619,7 @@
   }
 
   async function refreshSavedState() {
-    await Promise.all([loadItems({ keepTab: true }), loadSaved(), loadStats(), syncSelected()]);
+    await Promise.all([reloadFeed({ keepTab: true }), loadSaved(), loadStats(), syncSelected()]);
     renderTabs();
     renderFeed();
     if (state.drawerOpen && state.selected) renderDrawer();
@@ -1160,14 +1653,71 @@
     }
   }
 
+  async function liveSearch() {
+    const q = state.q.trim();
+    const token = q + "|" + Date.now();
+    if (!q) {
+      state.liveItems = [];
+      state.liveMeta = null;
+      state.liveError = "";
+      state.liveLoading = false;
+      renderTabs();
+      renderFeed();
+      return;
+    }
+    state.liveLoading = true;
+    state.liveError = "";
+    state.liveItems = [];
+    state.liveMeta = null;
+    state._liveToken = token;
+    renderTabs();
+    renderFeed();
+    try {
+      const res = await api("/api/search/live", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ query: q, count: 12 }),
+      });
+      if (state._liveToken !== token) return;
+      state.liveItems = (res && res.results) || [];
+      state.liveMeta = res || null;
+      state.liveError = "";
+    } catch (e) {
+      if (state._liveToken !== token) return;
+      state.liveError = e.message || t("live_error");
+      state.liveItems = [];
+      state.liveMeta = null;
+    }
+    state.liveLoading = false;
+    renderTabs();
+    renderFeed();
+  }
+
+  async function reloadFeed() {
+    if (state.searchMode === "live") {
+      if (state.q) await liveSearch();
+      else renderFeed();
+      return;
+    }
+    await loadItems();
+  }
+
   async function loadItems() {
+    if (state.searchMode === "live") return;
     state.loading = true;
     const params = new URLSearchParams();
-    if (state.sources.size) params.set("source", Array.from(state.sources).join(","));
-    if (state.topics.size) params.set("topic", Array.from(state.topics).join(","));
-    if (state.range) params.set("range", state.range);
-    if (state.q) params.set("q", state.q);
+    if (state.searchMode === "all") {
+      params.set("scope", "all");
+      if (state.q) params.set("q", state.q);
+    } else {
+      params.set("scope", "feed");
+      if (state.sources.size) params.set("source", Array.from(state.sources).join(","));
+      if (state.topics.size) params.set("topic", Array.from(state.topics).join(","));
+      if (state.range) params.set("range", state.range);
+      if (state.q) params.set("q", state.q);
+    }
     params.set("limit", "600");
+    if (state.searchMode === "feed") renderFeed();
     try {
       const res = await api("/api/items?" + params.toString());
       state.items = res.items || [];
@@ -1196,6 +1746,7 @@
     } catch (e) { /* keep previous */ }
     renderStats();
     renderSourceToggles();
+    renderTopicChips();
     renderHealth(); // health chips embed per-source counts from stats
   }
 
@@ -1392,7 +1943,7 @@
   /* ---------------------------------------------------------------------- */
   async function reloadAll() {
     await Promise.all([loadStats(), loadHealth(), loadWatchlist(), loadAiStatus(true)]);
-    await loadItems();
+    await reloadFeed();
   }
 
   async function pollOnce() {
@@ -1405,11 +1956,19 @@
     const running = !!st.running;
     const was = state.refreshing;
     state.refreshing = running;
+    if (running && st.state) state.cancelling = !!st.state.cancel_requested;
+    if (!running) state.cancelling = false;
     updateRefreshUI();
     if (!running && was) {
       stopPolling();
-      const ok = (st.state && st.state.last_status === "completed") || (st.latest && st.latest.status === "completed");
-      toast(ok ? t("refresh_done") : t("refresh_failed"), !ok);
+      const lastStatus = (st.state && st.state.last_status) || (st.latest && st.latest.status) || "";
+      if (lastStatus === "cancelled") {
+        toast(t("refresh_cancelled"));
+      } else if (lastStatus === "completed") {
+        toast(t("refresh_done"));
+      } else {
+        toast(t("refresh_failed"), true);
+      }
       await reloadAll();
     }
   }
@@ -1437,10 +1996,32 @@
       if (running) {
         if (!res.started) toast(t("refresh_busy"));
         state.refreshing = true;
+        state.cancelling = !!(res.state && res.state.cancel_requested);
         updateRefreshUI();
         startPolling();
       }
     } catch (e) {
+      toast(t("error") + " " + e.message, true);
+    }
+  }
+
+  async function triggerStop() {
+    if (!state.refreshing || state.cancelling) return;
+    state.cancelling = true;
+    updateRefreshUI();
+    try {
+      const res = await api("/api/refresh/cancel", { method: "POST" });
+      state.cancelling = !!res.cancelling;
+      if (!res.running) {
+        state.refreshing = false;
+        state.cancelling = false;
+      }
+      updateRefreshUI();
+      toast(t("stop_requested"));
+      pollOnce();
+    } catch (e) {
+      state.cancelling = false;
+      updateRefreshUI();
       toast(t("error") + " " + e.message, true);
     }
   }
@@ -1453,10 +2034,13 @@
     document.body.dataset.theme = state.theme;
     applyStaticVocab();
     renderModeButtons();
+    renderSearchModes();
     updateRefreshUI();
     renderSourceToggles();
+    renderCollectorSettings();
     renderTopicChips();
     renderRangeToggles();
+    renderTopicKeywords();
     renderStats();
     renderHealth();
     renderAiAlerts();
@@ -1464,6 +2048,7 @@
     renderTabs();
     renderAutostart();
     renderFeed();
+    applyColorMode();
     if (state.drawerOpen) renderDrawer();
   }
 
@@ -1475,7 +2060,39 @@
       btn.addEventListener("click", () => setVocab(btn.dataset.mode));
     });
 
-    $("#refresh-btn").addEventListener("click", triggerRefresh);
+    const themeBtn = $("#theme-toggle");
+    if (themeBtn) themeBtn.addEventListener("click", toggleColorMode);
+
+    const refreshBtn = $("#refresh-btn");
+    if (refreshBtn) refreshBtn.addEventListener("click", triggerRefresh);
+    const stopBtn = $("#stop-btn");
+    if (stopBtn) stopBtn.addEventListener("click", triggerStop);
+
+    $$(".seg-btn[data-search-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => setSearchMode(btn.dataset.searchMode));
+    });
+    const searchClear = $("#search-clear");
+    if (searchClear) {
+      searchClear.addEventListener("click", () => {
+        const input = $("#search-input");
+        if (input) input.value = "";
+        state.q = "";
+        if (state.searchMode === "live") {
+          state.liveItems = [];
+          state.liveMeta = null;
+          state.liveError = "";
+          state.liveLoading = false;
+          renderTabs();
+          renderFeed();
+        } else {
+          loadItems();
+        }
+        if (input) input.focus();
+      });
+    }
+
+    const filtersReset = $("#filters-reset");
+    if (filtersReset) filtersReset.addEventListener("click", resetFilters);
 
     const settingsBtn = $("#settings-btn");
     if (settingsBtn) settingsBtn.addEventListener("click", () => setSettingsOpen(true));
@@ -1499,12 +2116,51 @@
     if (llmKey) llmKey.addEventListener("input", () => refreshKeyHint("llm"));
     const srKey = $("#search-api-key");
     if (srKey) srKey.addEventListener("input", () => refreshKeyHint("search"));
+    const llmClear = $("#llm-clear-key");
+    if (llmClear) llmClear.addEventListener("click", () => clearAiKey("llm"));
+    const srClear = $("#search-clear-key");
+    if (srClear) srClear.addEventListener("click", () => clearAiKey("search"));
     const llmProv = $("#llm-provider");
-    if (llmProv) llmProv.addEventListener("change", refreshBasePlaceholders);
+    if (llmProv) llmProv.addEventListener("change", () => refreshBasePlaceholders(true));
     const srProv = $("#search-provider");
     if (srProv) srProv.addEventListener("change", refreshBasePlaceholders);
     const llmModels = $("#llm-models-btn");
     if (llmModels) llmModels.addEventListener("click", fetchModels);
+    const colHost = $("#collector-toggles");
+    if (colHost) {
+      colHost.addEventListener("change", (ev) => {
+        const cb = ev.target.closest("input[data-collector]");
+        if (!cb) return;
+        toggleCollector(cb.dataset.collector, !!cb.checked);
+      });
+    }
+    const tkAdd = $("#tk-add");
+    if (tkAdd) tkAdd.addEventListener("click", addTopicKeyword);
+    const tkKeyword = $("#tk-keyword");
+    if (tkKeyword) {
+      tkKeyword.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          addTopicKeyword();
+        }
+      });
+    }
+    const tkList = $("#tk-list");
+    if (tkList) {
+      tkList.addEventListener("click", (ev) => {
+        const chip = ev.target.closest("button[data-tk-topic]");
+        if (!chip) return;
+        removeTopicKeyword(chip.dataset.tkTopic, chip.dataset.tkKeyword);
+      });
+    }
+    const sourcesManage = $("#sources-manage");
+    if (sourcesManage) {
+      sourcesManage.addEventListener("click", () => {
+        setSettingsOpen(true);
+        const sec = $("#settings-collectors-section");
+        if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+    }
     const aiAlertsHost = $("#ai-alerts");
     if (aiAlertsHost) {
       aiAlertsHost.addEventListener("click", (ev) => {
@@ -1523,8 +2179,7 @@
       } else {
         state.sources.add(src);
       }
-      renderSourceToggles();
-      loadItems();
+      filterChanged();
     });
 
     $("#topic-chips").addEventListener("click", (ev) => {
@@ -1533,25 +2188,43 @@
       const tag = btn.dataset.topic;
       if (state.topics.has(tag)) state.topics.delete(tag);
       else state.topics.add(tag);
-      renderTopicChips();
-      loadItems();
+      filterChanged();
     });
 
     $("#range-toggles").addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-range]");
       if (!btn) return;
       state.range = btn.dataset.range;
-      renderRangeToggles();
-      loadItems();
+      filterChanged();
     });
 
     const search = $("#search-input");
     search.addEventListener("input", () => {
+      if (state.searchMode === "live") {
+        state.q = search.value.trim();
+        if (!state.q) {
+          state.liveItems = [];
+          state.liveMeta = null;
+          state.liveError = "";
+          renderTabs();
+          renderFeed();
+        }
+        return;
+      }
       if (state.searchTimer) clearTimeout(state.searchTimer);
       state.searchTimer = setTimeout(() => {
         state.q = search.value.trim();
         loadItems();
       }, 240);
+    });
+    search.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        if (state.searchTimer) clearTimeout(state.searchTimer);
+        state.q = search.value.trim();
+        if (state.searchMode === "live") liveSearch();
+        else loadItems();
+      }
     });
 
     $("#watch-form").addEventListener("submit", (ev) => {
@@ -1592,7 +2265,7 @@
       }
       if (ev.target.closest("a, button")) return;
       const row = ev.target.closest(".row");
-      if (!row) return;
+      if (!row || row.classList.contains("live-row")) return;
       const pool = state.tab === "saved" ? state.saved : state.items;
       const item = pool.find((x) => x.id === row.dataset.id);
       if (item) openDrawer(item);
@@ -1602,9 +2275,10 @@
       if (ev.key !== "Enter" && ev.key !== " ") return;
       if (ev.target.closest("a, button")) return;
       const row = ev.target.closest(".row");
-      if (!row) return;
+      if (!row || row.classList.contains("live-row")) return;
       ev.preventDefault();
-      const item = state.items.find((x) => x.id === row.dataset.id);
+      const pool = state.tab === "saved" ? state.saved : state.items;
+      const item = pool.find((x) => x.id === row.dataset.id);
       if (item) openDrawer(item);
     });
 
@@ -1662,39 +2336,58 @@
     } catch (e) {
       document.documentElement.classList.remove("first-visit-active");
       document.body.innerHTML =
-        '<div style="padding:40px;font-family:monospace;color:#e05a3a">' +
-        esc("Neti backend unreachable: " + e.message) + "</div>";
+        '<div style="padding:40px;font-family:system-ui,sans-serif;color:#d92d20">' +
+        esc("RedHarvest backend unreachable: " + e.message) + "</div>";
       return;
     }
 
+    const readLocal = (key) => {
+      try { return localStorage.getItem("redharvest_" + key) || localStorage.getItem("neti_" + key); } catch (e) { return null; }
+    };
     let saved = null;
-    try { saved = localStorage.getItem("neti_vocab"); } catch (e) { saved = null; }
-    const validVocab = (v) => !!(v && state.boot.vocab && state.boot.vocab[v]);
+    try { saved = readLocal("vocab"); } catch (e) { saved = null; }
+    const LEGACY_VOCAB = { hacker: "arson", vedanta: "ardent" };
+    const canonicalVocab = (v) => (v && LEGACY_VOCAB[v]) || v;
+    const validVocab = (v) => !!(v && state.boot.vocab && state.boot.vocab[canonicalVocab(v)]);
     // Priority: server-side saved preference (survives app restarts) >
-    // browser localStorage > default_vocab (hacker/rudra on a fresh install).
-    const serverSaved = (state.boot.prefs && state.boot.prefs.vocab) || null;
+    // browser localStorage > default_vocab (arson/rudra on a fresh install).
+    const serverSaved = canonicalVocab((state.boot.prefs && state.boot.prefs.vocab) || null);
     let initialVocab;
     if (validVocab(serverSaved)) {
-      initialVocab = serverSaved;
+      initialVocab = canonicalVocab(serverSaved);
     } else if (validVocab(saved)) {
-      initialVocab = saved;
+      initialVocab = canonicalVocab(saved);
     } else {
-      initialVocab = state.boot.default_vocab || "hacker";
+      initialVocab = state.boot.default_vocab || "arson";
     }
     state.vocab = initialVocab;
     state.theme = (state.boot.theme_follows_vocab && (state.boot.theme_by_vocab || {})[initialVocab]) || "rudra";
     state.range = state.boot.default_range || "30d";
+
+    const validMode = (m) => m === "light" || m === "dark";
+    const serverMode = (state.boot.prefs && state.boot.prefs.mode) || null;
+    const localMode = readLocal("mode");
+    const initialMode = validMode(serverMode) ? serverMode
+      : validMode(localMode) ? localMode
+      : (validMode(state.boot.default_mode) ? state.boot.default_mode : "light");
+    state.mode = initialMode;
+
     // Keep both stores in sync (e.g. an existing localStorage choice gets
     // promoted to the server file; a server choice refreshes localStorage).
-    try { localStorage.setItem("neti_vocab", initialVocab); } catch (e) { /* ignore */ }
-    if (initialVocab !== serverSaved) saveVocabPref(initialVocab);
+    try { localStorage.setItem("redharvest_vocab", initialVocab); } catch (e) { /* ignore */ }
+    try { localStorage.setItem("redharvest_mode", initialMode); } catch (e) { /* ignore */ }
+    if (initialVocab !== serverSaved) savePrefsPref({ vocab: initialVocab });
+    if (validMode(localMode) && localMode !== serverMode) savePrefsPref({ mode: initialMode });
 
     applyTheme();
     bindEvents();
     applyStaticVocab();
     renderModeButtons();
+    renderSearchModes();
     renderTopicChips();
     renderRangeToggles();
+    renderTopicKeywords();
+    renderTabs();
     renderFeed();
     updateRefreshUI();
     initFirstVisitBanner();
@@ -1706,11 +2399,12 @@
     await loadAiStatus(false);
     await loadItems();
 
-    // if a sweep is already running (started elsewhere), attach to it
+    // if a scan is already running (started elsewhere), attach to it
     try {
       const st = await api("/api/refresh/status");
       if (st.running) {
         state.refreshing = true;
+        state.cancelling = !!(st.state && st.state.cancel_requested);
         updateRefreshUI();
         startPolling();
       }

@@ -9,14 +9,14 @@ import json
 import logging
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, as_completed, wait
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import httpx
 
-from . import db
+from . import collector_prefs, db, topic_keywords
 from .candidates import pool_summary
 from .config import (
     app_settings,
@@ -31,11 +31,12 @@ from .models import Item, SOURCES, now_iso, today_str, to_iso_date
 from .registry import Registry, get_registry
 from .summarize import enrich_item
 
-logger = logging.getLogger("neti.pipeline")
+logger = logging.getLogger("redharvest.pipeline")
 
 _state_lock = threading.Lock()
 _state: dict[str, Any] = {
     "running": False,
+    "cancel_requested": False,
     "started_at": None,
     "finished_at": None,
     "last_error": None,
@@ -43,6 +44,16 @@ _state: dict[str, Any] = {
     "last_run_id": None,
     "last_status": None,
 }
+_cancel_event = threading.Event()
+
+
+class RunCancelled(Exception):
+    """Raised internally when the user stops a running sweep."""
+
+
+def _check_cancel() -> None:
+    if _cancel_event.is_set():
+        raise RunCancelled()
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -65,6 +76,16 @@ def is_running() -> bool:
         return bool(_state["running"])
 
 
+def cancel_refresh() -> bool:
+    """Ask the active sweep to stop. Returns True if a run was signalled."""
+    with _state_lock:
+        if not _state["running"]:
+            return False
+        _state["cancel_requested"] = True
+    _cancel_event.set()
+    return True
+
+
 # ---------------------------------------------------------------------------
 # Plugin config helpers
 # ---------------------------------------------------------------------------
@@ -80,9 +101,12 @@ def plugin_settings(plugins_cfg: dict, type_dir: str, name: str, manifest: dict)
 
 def enabled_collectors(reg: Registry, sources: dict, plugins_cfg: dict) -> list[dict]:
     out = []
+    user_overrides = collector_prefs.load()
     for name, entry in reg.all("collectors").items():
         manifest = entry["manifest"]
         enabled, override = plugin_settings(plugins_cfg, "collectors", name, manifest)
+        if name in user_overrides:
+            enabled = bool(user_overrides[name])
         section = manifest.get("config_section") or name
         base = sources.get(section, {}) or {}
         out.append({
@@ -177,9 +201,9 @@ def dedupe_items(items: list[Item]) -> tuple[list[Item], int]:
 # ---------------------------------------------------------------------------
 # URL validation
 # ---------------------------------------------------------------------------
-def validate_urls(items: list[Item], cfg: dict) -> tuple[list[Item], list[Item]]:
+def validate_urls(items: list[Item], cfg: dict, cancel_event: threading.Event | None = None) -> tuple[list[Item], list[Item]]:
     """HEAD (5s) -> HTTP 200 required; optionally retry once with GET.
-    Returns (passed, failed)."""
+    Returns (passed, failed). Raises RunCancelled if cancel_event is set."""
     if not cfg.get("enabled", True) or not items:
         return list(items), []
     timeout = float(cfg.get("timeout_seconds", 5))
@@ -217,15 +241,32 @@ def validate_urls(items: list[Item], cfg: dict) -> tuple[list[Item], list[Item]]
     passed: list[Item] = []
     failed: list[Item] = []
     with httpx.Client(headers=BROWSER_HEADERS, follow_redirects=True, timeout=timeout_cfg, limits=limits, max_redirects=5) as client:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = {pool.submit(check, client, it.url): it for it in items}
-            results: dict[int, tuple[bool, str]] = {}
-            for fut in as_completed(futures):
-                it = futures[fut]
-                try:
-                    results[id(it)] = fut.result()
-                except Exception as exc:
-                    results[id(it)] = (False, type(exc).__name__)
+        pool = ThreadPoolExecutor(max_workers=workers)
+        futures = {pool.submit(check, client, it.url): it for it in items}
+        results: dict[int, tuple[bool, str]] = {}
+        pending = set(futures)
+        try:
+            while pending:
+                done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+                for fut in done:
+                    it = futures[fut]
+                    try:
+                        results[id(it)] = fut.result()
+                    except Exception as exc:
+                        results[id(it)] = (False, type(exc).__name__)
+                if cancel_event is not None and cancel_event.is_set():
+                    for fut in pending:
+                        fut.cancel()
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise RunCancelled()
+            pool.shutdown(wait=True)
+        except RunCancelled:
+            raise
+        except Exception:
+            for fut in pending:
+                fut.cancel()
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
     for it in items:
         ok, detail = results.get(id(it), (False, "unknown"))
         if ok:
@@ -296,7 +337,7 @@ def _execute(trigger: str) -> dict:
     run_id = db.create_run(trigger, started_wall)
     t_run = time.monotonic()
     sources_cfg = load_sources()
-    filters_cfg = load_filters()
+    filters_cfg = topic_keywords.apply_to_filters(load_filters())
     plugins_cfg = load_plugins()
     app = app_settings()
     reg = get_registry()
@@ -304,7 +345,7 @@ def _execute(trigger: str) -> dict:
     until = date.today()
     since = until - timedelta(days=lookback_days)
 
-    logger.info("=== Neti collection run #%s (%s) since %s ===", run_id, trigger, since.isoformat())
+    logger.info("=== RedHarvest collection run #%s (%s) since %s ===", run_id, trigger, since.isoformat())
 
     report: dict[str, Any] = {
         "run_id": run_id,
@@ -344,19 +385,38 @@ def _execute(trigger: str) -> dict:
             if not c["enabled"]:
                 report["disabled_collectors"].append(c["name"])
 
+        _check_cancel()
         results: dict[str, dict] = {}
         if active:
-            with ThreadPoolExecutor(max_workers=min(6, len(active))) as pool:
-                futs = {pool.submit(_run_one_collector, spec, since): spec["name"] for spec in active}
-                for fut in as_completed(futs):
-                    name = futs[fut]
-                    try:
-                        results[name] = fut.result()
-                    except Exception as exc:  # defensive: collector thread blew up
-                        results[name] = {
-                            "name": name, "ok": False, "items": [], "count": 0,
-                            "duration_ms": 0, "warnings": [], "error": f"{type(exc).__name__}: {exc}",
-                        }
+            pool = ThreadPoolExecutor(max_workers=min(6, len(active)))
+            futs = {pool.submit(_run_one_collector, spec, since): spec["name"] for spec in active}
+            pending = set(futs)
+            try:
+                while pending:
+                    done, pending = wait(pending, timeout=0.2, return_when=FIRST_COMPLETED)
+                    for fut in done:
+                        name = futs[fut]
+                        try:
+                            results[name] = fut.result()
+                        except Exception as exc:  # defensive: collector thread blew up
+                            results[name] = {
+                                "name": name, "ok": False, "items": [], "count": 0,
+                                "duration_ms": 0, "warnings": [], "error": f"{type(exc).__name__}: {exc}",
+                            }
+                    if _cancel_event.is_set():
+                        for fut in pending:
+                            fut.cancel()
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        raise RunCancelled()
+                pool.shutdown(wait=True)
+            except RunCancelled:
+                raise
+            except Exception:
+                for fut in pending:
+                    fut.cancel()
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+        _check_cancel()
         raw_items: list[Item] = []
         for spec in active:
             res = results.get(spec["name"])
@@ -385,6 +445,7 @@ def _execute(trigger: str) -> dict:
         excluded_records: list[dict] = []
         excluded_items: list[Item] = []
         for spec in enabled_filters(reg, filters_cfg, plugins_cfg):
+            _check_cancel()
             if not spec["enabled"]:
                 continue
             name = spec["name"]
@@ -415,9 +476,10 @@ def _execute(trigger: str) -> dict:
             working = kept
 
         # ---- URL validation ------------------------------------------------
+        _check_cancel()
         val_cfg = filters_cfg.get("validation", {}) or {}
         report["validation"]["checked"] = len(working)
-        passed, failed = validate_urls(working, val_cfg)
+        passed, failed = validate_urls(working, val_cfg, cancel_event=_cancel_event)
         report["validation"]["failed"] = len(failed)
         if failed:
             report["excluded_by_filter"]["url_validation"] = len(failed)
@@ -430,6 +492,7 @@ def _execute(trigger: str) -> dict:
         working = passed
 
         # ---- final dedupe + enrich ----------------------------------------
+        _check_cancel()
         final_items, dup2 = dedupe_items(working)
         if dup2:
             report["duplicates_removed"] += dup2
@@ -439,6 +502,7 @@ def _execute(trigger: str) -> dict:
             enrich_item(it)
 
         # ---- store ---------------------------------------------------------
+        _check_cancel()
         # items that were excluded this run but linger in the DB from an earlier
         # run (e.g. after tuning filters) are removed so the feed matches rules.
         deleted = db.delete_items_by_url_norms([x.url_norm for x in excluded_items])
@@ -495,6 +559,18 @@ def _execute(trigger: str) -> dict:
         _log_report(report)
         return report
 
+    except RunCancelled:
+        report["status"] = "cancelled"
+        report["cancelled"] = True
+        report["finished_at"] = now_iso()
+        report["duration_ms"] = int((time.monotonic() - t_run) * 1000)
+        try:
+            db.finish_run(run_id, "cancelled", report["finished_at"], report["duration_ms"], report)
+        except Exception:
+            logger.exception("could not persist cancelled run")
+        logger.info("run #%s cancelled by user request", run_id)
+        return report
+
     except Exception as exc:
         logger.exception("collection run #%s failed", run_id)
         report["status"] = "failed"
@@ -537,7 +613,9 @@ def run_sync(trigger: str = "manual", from_thread: bool = False) -> dict:
         with _state_lock:
             if _state["running"]:
                 raise RuntimeError("a collection run is already in progress")
-            _state.update(running=True, started_at=now_iso(), finished_at=None, last_error=None, trigger=trigger)
+            _cancel_event.clear()
+            _state.update(running=True, cancel_requested=False, started_at=now_iso(), finished_at=None,
+                          last_error=None, trigger=trigger, last_status="running")
     try:
         report = _execute(trigger)
         with _state_lock:
@@ -546,6 +624,7 @@ def run_sync(trigger: str = "manual", from_thread: bool = False) -> dict:
             _state["last_status"] = report.get("status")
             _state["last_error"] = report.get("error")
             _state["running"] = False
+            _state["cancel_requested"] = False
         return report
     except Exception as exc:
         with _state_lock:
@@ -553,6 +632,7 @@ def run_sync(trigger: str = "manual", from_thread: bool = False) -> dict:
             _state["last_error"] = f"{type(exc).__name__}: {exc}"
             _state["last_status"] = "failed"
             _state["running"] = False
+            _state["cancel_requested"] = False
         raise
 
 
@@ -561,8 +641,9 @@ def start_refresh(trigger: str = "manual") -> bool:
     with _state_lock:
         if _state["running"]:
             return False
-        _state.update(running=True, started_at=now_iso(), finished_at=None, last_error=None, trigger=trigger,
-                      last_status="running")
+        _cancel_event.clear()
+        _state.update(running=True, cancel_requested=False, started_at=now_iso(), finished_at=None,
+                      last_error=None, trigger=trigger, last_status="running")
 
     def worker() -> None:
         try:
@@ -570,5 +651,5 @@ def start_refresh(trigger: str = "manual") -> bool:
         except Exception:
             logger.exception("background collection crashed")
 
-    threading.Thread(target=worker, name="neti-collector", daemon=True).start()
+    threading.Thread(target=worker, name="redharvest-collector", daemon=True).start()
     return True

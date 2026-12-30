@@ -1,1 +1,1 @@
-"""Neti core package."""
+"""RedHarvest core package."""

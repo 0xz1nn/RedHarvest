@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the Neti collection sweep every 4 hours
+Description=Run the RedHarvest collection sweep every 4 hours
 
 [Timer]
 OnBootSec=5min
@@ -7,7 +7,7 @@ OnUnitActiveSec=4h
 OnCalendar=*-*-* 00/4:17:00
 Persistent=true
 RandomizedDelaySec=180
-Unit=neti.service
+Unit=redharvest.service
 
 [Install]
 WantedBy=timers.target

@@ -125,7 +125,7 @@ HTML_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
-PLANNER_SYSTEM = """You are the discovery planner for Neti, a curated offensive-security intelligence feed.
+PLANNER_SYSTEM = """You are the discovery planner for RedHarvest, a curated security research intelligence feed.
 
 The feed tracks newly published, practitioner-grade offensive security material:
 malware development, EDR/AV evasion, C2 frameworks, BOFs, privilege escalation,
@@ -158,8 +158,6 @@ def _source_for_url(url: str) -> str:
     path_bits = [b for b in (parts.path or "").split("/") if b]
     if host == "github.com" and len(path_bits) >= 2:
         return "GITHUB"
-    if host in ("x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"):
-        return "X"
     return "BLOG"
 
 
@@ -255,7 +253,8 @@ def _is_nav_url(url: str) -> bool:
 DROP_HOSTS = {
     "youtube.com", "youtu.be", "linkedin.com", "facebook.com", "pinterest.com",
     "tiktok.com", "instagram.com", "google.com", "amazon.com", "apple.com",
-    "wikipedia.org", "reddit.com",
+    "wikipedia.org", "reddit.com", "twitter.com", "x.com", "mobile.twitter.com",
+    "mobile.x.com", "t.co",
 }
 
 

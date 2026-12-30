@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec — builds a single-file dist/Neti.exe.
-# Build:  .\build.ps1      (or: python -m PyInstaller neti.spec --noconfirm --clean)
+# PyInstaller spec — builds a single-file dist/RedHarvest.exe.
+# Build:  .\build.ps1      (or: python -m PyInstaller redharvest.spec --noconfirm --clean)
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve()
@@ -50,7 +50,7 @@ hiddenimports = [
 ]
 
 a = Analysis(
-    [str(ROOT / "neti.py")],
+    [str(ROOT / "redharvest.py")],
     pathex=[str(ROOT)],
     binaries=[],
     datas=_data_files(),
@@ -69,7 +69,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="Neti",
+    name="RedHarvest",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -82,5 +82,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "assets" / "neti.ico"),
+    icon=str(ROOT / "assets" / "redharvest.ico"),
 )

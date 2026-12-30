@@ -13,7 +13,7 @@ import yaml
 # Path resolution, both for a source checkout and for a PyInstaller build:
 #   ROOT     -> bundled/read-only resources (web/, default config/, plugins/)
 #   APP_DIR  -> writable base next to the executable (source root in dev)
-# In a frozen exe, neti.py copies config/ and plugins/ into APP_DIR on
+# In a frozen exe, redharvest.py copies config/ and plugins/ into APP_DIR on
 # first run so users can edit them there; data/ always lives in APP_DIR.
 if getattr(sys, "frozen", False):
     ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
@@ -22,9 +22,15 @@ else:
     ROOT = Path(__file__).resolve().parent.parent
     APP_DIR = ROOT
 
-CONFIG_DIR = Path(os.environ.get("NETI_CONFIG_DIR", str(APP_DIR / "config" if (APP_DIR / "config").is_dir() else ROOT / "config")))
-DATA_DIR = Path(os.environ.get("NETI_DATA_DIR", str(APP_DIR / "data")))
-PLUGINS_DIR = Path(os.environ.get("NETI_PLUGINS_DIR", str(APP_DIR / "plugins" if (APP_DIR / "plugins").is_dir() else ROOT / "plugins")))
+
+def env_get(name: str, default: str | None = None) -> str | None:
+    """Read a REDHARVEST_* env var, falling back to legacy NETI_*."""
+    return os.environ.get("REDHARVEST_" + name) or os.environ.get("NETI_" + name) or default
+
+
+CONFIG_DIR = Path(env_get("CONFIG_DIR", str(APP_DIR / "config" if (APP_DIR / "config").is_dir() else ROOT / "config")))
+DATA_DIR = Path(env_get("DATA_DIR", str(APP_DIR / "data")))
+PLUGINS_DIR = Path(env_get("PLUGINS_DIR", str(APP_DIR / "plugins" if (APP_DIR / "plugins").is_dir() else ROOT / "plugins")))
 
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -108,7 +114,22 @@ def app_settings() -> dict:
 
 
 def db_path() -> Path:
-    return DATA_DIR / "neti.db"
+    """RedHarvest DB path, migrating a legacy data/neti.db once if present."""
+    path = DATA_DIR / "redharvest.db"
+    legacy = DATA_DIR / "neti.db"
+    if not path.exists() and legacy.exists():
+        try:
+            os.replace(legacy, path)
+        except OSError:
+            return legacy
+        for suffix in ("-wal", "-shm"):
+            src = Path(str(legacy) + suffix)
+            if src.exists():
+                try:
+                    os.replace(src, Path(str(path) + suffix))
+                except OSError:
+                    pass
+    return path
 
 
 def logs_dir() -> Path:

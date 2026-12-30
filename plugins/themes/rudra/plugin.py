@@ -1,4 +1,4 @@
-"""Rudra theme — Hacker register. Terminal monospace, red accent, scanline motif."""
+"""Rudra theme — Arson register. Terminal monospace, red accent, scanline motif."""
 from __future__ import annotations
 
 from core.registry import ThemePlugin
@@ -41,4 +41,4 @@ class RudraTheme(ThemePlugin):
         }
 
     def templates(self) -> dict:
-        return {"motif": "scanlines", "name": "Rudra", "register": "hacker"}
+        return {"motif": "scanlines", "name": "Rudra", "register": "arson"}

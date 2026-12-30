@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Neti — standalone collection run (CLI / systemd oneshot / cron).
+"""RedHarvest — standalone collection run (CLI / systemd oneshot / cron).
 
 Usage:
     python scripts/collect.py [--quiet] [--report PATH]
@@ -26,7 +26,7 @@ from core.pipeline import run_sync  # noqa: E402
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run one Neti collection cycle")
+    parser = argparse.ArgumentParser(description="Run one RedHarvest collection cycle")
     parser.add_argument("--quiet", action="store_true", help="only print the final summary")
     parser.add_argument("--json", action="store_true", help="print the full report JSON to stdout")
     args = parser.parse_args()
@@ -40,7 +40,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
     else:
-        print("\n=== Neti collection report ===")
+        print("\n=== RedHarvest collection report ===")
         print(f"run #{report.get('run_id')} status={report.get('status')} duration={report.get('duration_ms')}ms")
         print(f"collected={report.get('collected')}  duplicates_removed={report.get('duplicates_removed')}  "
               f"after_dedupe={report.get('after_dedupe')}  kept={report.get('kept')}  "

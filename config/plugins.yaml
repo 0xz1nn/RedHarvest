@@ -1,5 +1,5 @@
 # =============================================================================
-# Neti — plugin activation & per-plugin config
+# RedHarvest - plugin activation & per-plugin config
 # =============================================================================
 # Plugins are discovered from plugins/<type>/<name>/{manifest.yaml,plugin.py}.
 # This file enables/disables them and passes per-plugin overrides.
@@ -25,14 +25,6 @@ plugins:
     config: {}
     #  max_candidates_per_run: 6
     #  seeds: []                     # additional seed pages for this plugin only
-
-  collectors/x_twitter:
-    # Disabled by default: X scraping is not a hard dependency and requires
-    # either an X API v2 bearer token or an RSSHub instance. Enable and set
-    # X_BEARER_TOKEN / X_RSSHUB_BASE in the environment (or in sources.yaml).
-    # Disabling this leaves GitHub + RSS + CVE fully functional.
-    enabled: false
-    config: {}
 
   collectors/cve_feed:
     enabled: true

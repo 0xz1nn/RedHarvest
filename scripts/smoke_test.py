@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-"""Neti — in-process smoke test (no network, no refresh trigger).
+"""RedHarvest — in-process smoke test (no network, no refresh trigger).
 
 Exercises the FastAPI app with Starlette's TestClient: static UI, /api/bootstrap
 vocabulary + theme contracts, item filtering/sorting, stats, source health and
@@ -47,22 +47,32 @@ def main() -> int:
     # ---- static -----------------------------------------------------------
     r = client.get("/")
     served_html = r.text
-    check("index", r.status_code == 200 and "Neti" in served_html, str(r.status_code))
-    check("index substitutes launch id token", "__NETI_LAUNCH_ID__" not in served_html
-          and 'localStorage.getItem("neti_seen") !== "' in served_html)
+    check("index", r.status_code == 200 and "RedHarvest" in served_html, str(r.status_code))
+    check("index substitutes launch id token", "__REDHARVEST_LAUNCH_ID__" not in served_html
+          and 'localStorage.getItem("redharvest_seen") !== "' in served_html)
     for path, needle in (
         ("/static/app.js", "use strict"),
         ("/static/styles.css", "--accent"),
         ("/static/icon-64.png", None),
         ("/static/icon-hacker-64.png", None),
         ("/static/icon-vedanta-64.png", None),
-        ("/static/hacker-bg.png", None),
     ):
         r = client.get(path)
         if needle is None:
             check("static " + path, r.status_code == 200 and len(r.content) > 500, f"{len(r.content)} bytes")
         else:
             check("static " + path, r.status_code == 200 and needle in r.text)
+    css = (web / "styles.css").read_text(encoding="utf-8")
+    check("no hacker background in UI", "hacker-bg" not in html and "hacker-bg" not in css
+          and 'data-motif="none"' in html)
+    check("contribution link present", "https://github.com/0xz1nn/RedHarvest" in served_html
+          and "https://github.com/0xz1nn/neti" not in served_html)
+    check("search mode controls present", all(k in served_html for k in (
+        'data-search-mode="feed"', 'data-search-mode="all"', 'data-search-mode="live"'))
+          and 'id="search-input"' in served_html)
+    check("stop-scan control present", 'id="stop-btn"' in served_html and "/api/refresh/cancel" in js)
+    check("light/dark toggle persisted", 'id="theme-toggle"' in served_html
+          and "redharvest_mode" in js and "data-color-mode" in css and "data-color-mode" in html)
     r = client.get("/static/favicon.ico")
     check("static /static/favicon.ico", r.status_code == 200 and r.content[:4] == b"\x00\x00\x01\x00", f"{len(r.content)} bytes")
     r = client.get("/favicon.ico")
@@ -70,48 +80,69 @@ def main() -> int:
     hk_fav = client.get("/static/favicon-hacker.ico").content
     vd_fav = client.get("/static/favicon-vedanta.ico").content
     check("default favicon is hacker candles", hk_fav == client.get("/static/favicon.ico").content and hk_fav != vd_fav)
-    check("index boots in hacker/rudra", 'data-theme="rudra"' in html and 'data-vocab="hacker"' in html
-          and "icon-hacker-64.png" in html)
+    check("index boots in arson/rudra light", 'data-theme="rudra"' in html and 'data-vocab="arson"' in html
+          and 'data-color-mode="light"' in html and "icon-64.png" in html)
+    check("settings uses a gear icon distinct from the sun/moon toggle",
+          'id="settings-btn"' in served_html and "M12.22 2h-.44" in served_html
+          and "<circle cx=\"12\" cy=\"12\" r=\"3\"" in served_html.replace("'", '"'))
     check("banner idle auto-dismiss is 3s", "BANNER_IDLE_MS = 3000" in js
           and "pointermove" in js and "resetIdle" in js)
-    check("banner gate is launch-scoped", "__NETI_LAUNCH_ID__" in html
+    check("banner types out letter by letter", "BANNER_TYPE_MS" in js
+          and "typeNext" in js and 'id="first-visit-caret"' in served_html
+          and ".first-visit-caret" in css)
+    check("banner gate is launch-scoped", "__REDHARVEST_LAUNCH_ID__" in html
           and "state.boot.launch_id" in js)
+    check("static assets are no-store", "no-store" in
+          client.get("/static/styles.css").headers.get("cache-control", ""))
+    import hashlib as _hashlib
+    _filters_sha = _hashlib.sha256((ROOT / "config" / "filters.yaml").read_bytes()).hexdigest().upper()
+    check("filters.yaml untouched", _filters_sha == "67DF7C8DF4B49D8B7E2371FCE09DB9F52A858914090AC87825FA03F758156E76",
+          _filters_sha)
+    check("search sits in compact top-right shell without submit button",
+          'class="search-shell"' in served_html and 'id="search-go"' not in served_html
+          and 'class="topic-grid"' in served_html)
     r = client.get("/api/health")
     check("health", r.status_code == 200 and r.json().get("ok") is True)
 
     # ---- bootstrap --------------------------------------------------------
     r = client.get("/api/bootstrap")
     b = r.json()
-    check("bootstrap", r.status_code == 200 and "vedanta" in b["vocab"] and "hacker" in b["vocab"])
+    check("bootstrap", r.status_code == 200 and "ardent" in b["vocab"] and "arson" in b["vocab"]
+          and "vedanta" not in b["vocab"] and "hacker" not in b["vocab"])
     launch_id = b.get("launch_id")
     check("bootstrap launch_id matches served index", isinstance(launch_id, str) and len(launch_id) == 32
           and launch_id in served_html, str(launch_id))
-    check("default register is hacker", b.get("default_vocab") == "hacker"
-          and b.get("theme_by_vocab", {}).get("hacker") == "rudra")
+    check("default register is arson", b.get("default_vocab") == "arson"
+          and b.get("theme_by_vocab", {}).get("arson") == "rudra"
+          and b.get("theme_by_vocab", {}).get("ardent") == "advaita"
+          and b.get("default_mode") == "light")
     fixed = b["fixed"]
-    check("fixed badges", fixed.get("source_GITHUB") == "GIT" and fixed.get("source_X") == "X"
-          and fixed.get("source_BLOG") == "BLOG" and fixed.get("source_CVE") == "CVE")
+    check("fixed badges", fixed.get("source_GITHUB") == "GIT"
+          and fixed.get("source_BLOG") == "BLOG" and fixed.get("source_CVE") == "CVE"
+          and "source_X" not in fixed and "X" not in (b.get("sources") or []))
     themes = b["themes"]
     check("themes", "advaita" in themes and "rudra" in themes
           and themes["advaita"]["css_vars"]["--bg"] == "#0b0b0d"
           and themes["rudra"]["css_vars"]["--accent"] == "#ff2d2d")
-    v_keys = set(b["vocab"]["vedanta"])
-    h_keys = set(b["vocab"]["hacker"])
+    v_keys = set(b["vocab"]["ardent"])
+    h_keys = set(b["vocab"]["arson"])
     check("vocab parity", v_keys == h_keys, f"{len(v_keys)} keys")
-    check("vedanta labels", b["vocab"]["vedanta"].get("title") == "Neti"
-          and b["vocab"]["vedanta"].get("feed") == "Prapanca"
-          and b["vocab"]["vedanta"].get("empty") == "Shunya — Na Prapanca")
-    check("hacker ARSON labels", b["vocab"]["hacker"].get("feed") == "ARSON"
-          and b["vocab"]["hacker"].get("empty") == "COLD ASHES"
-          and b["vocab"]["hacker"].get("title") == "NOT TO BE")
-    check("hacker banner text", b["vocab"]["hacker"].get("banner") == "The hunt begins..."
-          and b["vocab"]["vedanta"].get("banner") == "Rest in ekāgratā; let the signals arise and pass.")
+    check("ardent labels", b["vocab"]["ardent"].get("title") == "RedHarvest"
+          and b["vocab"]["ardent"].get("feed") == "Prapanca"
+          and b["vocab"]["ardent"].get("empty") == "Shunya — Na Prapanca"
+          and b["vocab"]["ardent"].get("mode_ardent") == "Ardent")
+    check("arson labels", b["vocab"]["arson"].get("feed") == "Feed"
+          and b["vocab"]["arson"].get("empty", "").startswith("Nothing here yet")
+          and b["vocab"]["arson"].get("title") == "RedHarvest"
+          and b["vocab"]["arson"].get("mode_arson") == "Arson")
+    check("banner texts", b["vocab"]["arson"].get("banner", "").startswith("The hunt begins")
+          and b["vocab"]["ardent"].get("banner") == "Rest in ekāgratā; let the signals arise and pass.")
 
     # every static data-vocab / data-vocab-placeholder key in index.html and
     # every literal t("...") key in app.js must resolve in BOTH registers.
     keys = set(re.findall(r'data-vocab(?:-placeholder|-title|-aria)?="([^"]+)"', html))
     keys |= set(re.findall(r'(?<![A-Za-z0-9_$])t\("([a-zA-Z0-9_]+)"\)', js))
-    keys -= {"vedanta", "hacker"}  # body[data-vocab] holds the register name
+    keys -= {"ardent", "arson"}  # body[data-vocab] holds the register name
     dynamic_prefixes = ("health_", "source_", "range_", "watchlist_", "why_")
     missing = sorted(k for k in keys
                      if not k.startswith(dynamic_prefixes)
@@ -124,7 +155,7 @@ def main() -> int:
     ]
     fam_missing = [k for k in families if k not in v_keys or k not in h_keys]
     check("vocab dynamic families", not fam_missing, str(fam_missing))
-    for src in ("GITHUB", "X", "BLOG", "CVE"):
+    for src in ("GITHUB", "BLOG", "CVE"):
         for fam in ("source_", "source_full_"):
             if fam + src not in fixed:
                 check(f"fixed {fam}{src}", False)
@@ -176,6 +207,24 @@ def main() -> int:
                       f"q={' '.join(_twords)} total={_multi.get('total')}")
     rr = client.get("/api/items?limit=2&offset=1")
     check("items pagination", rr.status_code == 200 and len(rr.json().get("items", [])) <= 2)
+    # unfiltered stored search: scope=all ignores source/topic/range
+    feed_all = client.get("/api/items", params={"limit": 2000}).json()
+    scope_all = client.get("/api/items", params={"scope": "all", "limit": 2000}).json()
+    scope_ignored = client.get("/api/items", params={
+        "scope": "all", "source": "GITHUB", "topic": "privesc", "range": "24h", "limit": 2000,
+    }).json()
+    check("items unfiltered scope ignores filters",
+          scope_all.get("scope") == "all" and scope_ignored.get("total") == scope_all.get("total")
+          and scope_all.get("total", 0) >= feed_all.get("total", 0)
+          and scope_ignored.get("filters", {}).get("source") == []
+          and scope_ignored.get("filters", {}).get("range") == "all",
+          f"feed={feed_all.get('total')} all={scope_all.get('total')}")
+    if scope_all.get("items"):
+        _w2 = next((w for w in re.findall(r"[A-Za-z0-9]{4,}", scope_all["items"][-1]["title"])), "")
+        if _w2:
+            _all_q = client.get("/api/items", params={"scope": "all", "q": _w2, "limit": 2000}).json()
+            check("items unfiltered scope search q", _all_q.get("total", 0) > 0 and _all_q.get("scope") == "all",
+                  f"q={_w2} total={_all_q.get('total')}")
 
     # ---- stats + health ---------------------------------------------------
     r = client.get("/api/stats")
@@ -186,10 +235,9 @@ def main() -> int:
 
     r = client.get("/api/sources/health")
     h = r.json().get("sources") or []
-    check("health rows", r.status_code == 200 and len(h) == 6,
+    check("health rows", r.status_code == 200 and len(h) == 5,
           str([(x["name"], x["state"], x["enabled"]) for x in h]))
-    xrow = next((x for x in h if x["name"] == "x_twitter"), {})
-    check("x disabled by default", xrow.get("enabled") is False and xrow.get("state") == "disabled")
+    check("x source removed from collectors", not any(x["name"] == "x_twitter" or x["source"] == "X" for x in h))
     wrow = next((x for x in h if x["name"] == "web_index"), {})
     check("web_index enabled by default", wrow.get("enabled") is True and wrow.get("source") == "BLOG")
     airow = next((x for x in h if x["name"] == "ai_search"), {})
@@ -316,17 +364,129 @@ def main() -> int:
     except Exception:
         pass
     r = client.get("/api/prefs")
-    check("prefs default empty -> default hacker", r.status_code == 200 and r.json().get("vocab") is None
-          and r.json().get("default_vocab") == "hacker", str(r.json()))
-    r = client.post("/api/prefs", json={"vocab": "vedanta"})
-    check("prefs save vedanta", r.status_code == 200 and r.json().get("vocab") == "vedanta", str(r.json()))
+    check("prefs default empty -> default arson", r.status_code == 200 and r.json().get("vocab") is None
+          and r.json().get("default_vocab") == "arson", str(r.json()))
+    r = client.post("/api/prefs", json={"vocab": "ardent"})
+    check("prefs save ardent", r.status_code == 200 and r.json().get("vocab") == "ardent", str(r.json()))
+    r = client.post("/api/prefs", json={"mode": "dark"})
+    check("prefs save dark mode", r.status_code == 200 and r.json().get("mode") == "dark", str(r.json()))
     b2 = client.get("/api/bootstrap").json()
-    check("bootstrap carries saved pref", (b2.get("prefs") or {}).get("vocab") == "vedanta"
-          and b2.get("default_vocab") == "hacker", str(b2.get("prefs")))
+    check("bootstrap carries saved pref", (b2.get("prefs") or {}).get("vocab") == "ardent"
+          and (b2.get("prefs") or {}).get("mode") == "dark"
+          and b2.get("default_vocab") == "arson", str(b2.get("prefs")))
+    r = client.post("/api/prefs", json={"vocab": "vedanta"})
+    check("prefs legacy vedanta maps to ardent", r.status_code == 200 and r.json().get("vocab") == "ardent", str(r.json()))
+    r = client.post("/api/prefs", json={"vocab": "hacker"})
+    check("prefs legacy hacker maps to arson", r.status_code == 200 and r.json().get("vocab") == "arson", str(r.json()))
     r = client.post("/api/prefs", json={"vocab": "nonsense"})
     check("prefs reject unknown register", r.status_code == 400, str(r.status_code))
+    r = client.post("/api/prefs", json={"mode": "sepia"})
+    check("prefs reject unknown mode", r.status_code == 400, str(r.status_code))
+    r = client.post("/api/prefs", json={})
+    check("prefs reject empty payload", r.status_code == 400, str(r.status_code))
     r = client.delete("/api/prefs")
-    check("prefs clear", r.status_code == 200 and r.json().get("vocab") is None)
+    check("prefs clear", r.status_code == 200 and r.json().get("vocab") is None and r.json().get("mode") is None)
+
+    # --- collectors (sources) toggle + persistence --------------------------
+    from core import config as _col_cfg
+    _old_col_data = _col_cfg.DATA_DIR
+    _tmp_col = Path(tempfile.mkdtemp(prefix="neti-collectors-test-"))
+    _col_cfg.DATA_DIR = _tmp_col
+    try:
+        r = client.get("/api/collectors")
+        cj = r.json()
+        cols = {c["name"]: c for c in (cj.get("collectors") or [])}
+        check("collectors endpoint lists all collectors", r.status_code == 200
+              and {"github_search", "rss_feed", "web_index", "cve_feed", "ai_search"}.issubset(set(cols))
+              and "x_twitter" not in cols, str(sorted(cols)))
+        check("github enabled by default", cols.get("github_search", {}).get("enabled") is True)
+        r = client.post("/api/collectors", json={"name": "github_search", "enabled": False})
+        cols2 = {c["name"]: c for c in (r.json().get("collectors") or [])}
+        check("collector can be disabled from API", r.status_code == 200 and cols2.get("github_search", {}).get("enabled") is False
+              and cols2.get("github_search", {}).get("overridden") is True
+              and (_tmp_col / "collectors.json").exists())
+        from core import pipeline as _pl_col
+        from core.config import load_plugins as _lp_col, load_sources as _ls_col
+        from core.registry import get_registry as _get_reg_col
+        specs = {s["name"]: s for s in _pl_col.enabled_collectors(_get_reg_col(), _ls_col(), _lp_col())}
+        check("pipeline honors disabled collector override", specs.get("github_search", {}).get("enabled") is False)
+        r = client.post("/api/collectors", json={"name": "rss_feed", "enabled": False})
+        cols3 = {c["name"]: c for c in (r.json().get("collectors") or [])}
+        check("collector rss_feed can be disabled", r.status_code == 200 and cols3.get("rss_feed", {}).get("enabled") is False)
+        r = client.post("/api/collectors", json={"name": "nope", "enabled": True})
+        check("unknown collector rejected", r.status_code == 404)
+        r = client.delete("/api/collectors")
+        cols4 = {c["name"]: c for c in (r.json().get("collectors") or [])}
+        check("collector reset restores shipped defaults", r.status_code == 200
+              and cols4.get("rss_feed", {}).get("enabled") is True
+              and cols4.get("github_search", {}).get("enabled") is True
+              and cols4.get("github_search", {}).get("overridden") is False)
+    finally:
+        _col_cfg.DATA_DIR = _old_col_data
+        shutil.rmtree(_tmp_col, ignore_errors=True)
+
+    # --- custom topic keywords API + filter integration ----------------------
+    from core import config as _tk_cfg
+    _old_tk_data = _tk_cfg.DATA_DIR
+    _tmp_tk = Path(tempfile.mkdtemp(prefix="neti-topics-test-"))
+    _tk_cfg.DATA_DIR = _tmp_tk
+    try:
+        from core import db as _db_tk
+        _db_tk.init_db()  # bootstrap reads saved_count from the temp DB
+        r = client.get("/api/topics/keywords")
+        check("topic keywords endpoint empty", r.status_code == 200 and r.json().get("topics") == {}
+              and "maldev" in (r.json().get("topic_vocab") or []))
+        r = client.post("/api/topics/keywords", json={"topic": "c2", "keyword": "  cosmic   beacon "})
+        check("topic keyword add + persist", r.status_code == 200
+              and r.json().get("topics", {}).get("c2") == ["cosmic beacon"]
+              and (_tmp_tk / "topics.json").exists())
+        r = client.post("/api/topics/keywords", json={"topic": "c2", "keyword": "COSMIC BEACON"})
+        check("topic keyword dedupe case-insensitive", r.status_code == 200
+              and r.json().get("topics", {}).get("c2") == ["cosmic beacon"])
+        r = client.post("/api/topics/keywords", json={"topic": "not-a-topic", "keyword": "x"})
+        check("topic keyword unknown topic rejected", r.status_code == 400)
+        r = client.post("/api/topics/keywords", json={"topic": "c2", "keyword": "   "})
+        check("topic keyword empty rejected", r.status_code == 400)
+        b3 = client.get("/api/bootstrap").json()
+        check("bootstrap carries topic keywords", (b3.get("topic_keywords") or {}).get("c2") == ["cosmic beacon"])
+        from core import topic_keywords as _tk
+        from core.config import load_filters as _lf_tk
+        from core.models import Item as _ItemTk
+        from core.registry import get_registry as _get_reg_tk
+        _merged = _tk.apply_to_filters(_lf_tk())
+        _tk_item = _ItemTk(title="Cosmic beacon config generator", published=date.today().isoformat(),
+                           url="https://ex.example/custom-kw", source="GITHUB", description="custom topic test")
+        _reg_tk = _get_reg_tk()
+        _f_specs = {e["name"]: e for e in _pl_col.enabled_filters(_reg_tk, _merged, {"plugins": {}})}
+        _tk_out = _f_specs["keyword_matrix"]["plugin"].apply([_tk_item], _f_specs["keyword_matrix"]["config"])
+        check("custom keyword passes keyword_matrix + records match", len(_tk_out) == 1
+              and "cosmic beacon" in [k.lower() for k in _tk_out[0].matched_keywords]
+              and "user_c2" in (_tk_out[0].extra.get("keyword_categories") or []))
+        _tk_out = _f_specs["topic_tagger"]["plugin"].apply(_tk_out, _f_specs["topic_tagger"]["config"])
+        check("custom keyword tags item with topic", len(_tk_out) == 1 and "c2" in _tk_out[0].topic_tags,
+              str(_tk_out[0].topic_tags if _tk_out else []))
+        r = client.delete("/api/topics/keywords", params={"topic": "c2", "keyword": "cosmic beacon"})
+        check("topic keyword remove", r.status_code == 200 and r.json().get("topics") == {})
+    finally:
+        _tk_cfg.DATA_DIR = _old_tk_data
+        shutil.rmtree(_tmp_tk, ignore_errors=True)
+
+    # --- refresh cancellation API / state -----------------------------------
+    from core import pipeline as _pl
+    check("pipeline idle cancel is no-op", _pl.cancel_refresh() is False)
+    check("pipeline state has cancel flag", "cancel_requested" in _pl.get_state())
+    r = client.post("/api/refresh/cancel")
+    check("cancel endpoint idle", r.status_code == 200 and r.json().get("running") is False
+          and r.json().get("cancelling") is False and "state" in r.json())
+    _pl._cancel_event.set()
+    _cancel_raised = False
+    try:
+        _pl._check_cancel()
+    except _pl.RunCancelled:
+        _cancel_raised = True
+    finally:
+        _pl._cancel_event.clear()
+    check("pipeline cancel event raises RunCancelled", _cancel_raised)
 
     r = client.get("/api/autostart")
     check("autostart status", r.status_code == 200 and "enabled" in r.json())
@@ -355,6 +515,7 @@ def main() -> int:
         acmd = _as.launch_command()
         check("autostart command opens window + starts sweep",
               "--window" in acmd and "--auto-collect" in acmd, acmd)
+        check("autostart name rebranded", _as.APP_NAME == "RedHarvest" and "redharvest.py" in acmd, acmd)
         st1 = _as.ensure_default()
         check("autostart default enables first launch", st1.get("enabled") is True and calls == [True], str(calls))
         check("autostart default writes choice", _as._choice_path().exists())
@@ -367,7 +528,7 @@ def main() -> int:
         check("autostart explicit off respected", not calls and _as.status().get("enabled") is False)
         _as.enable()
         calls.clear()
-        fake["value"] = '"C:\\\\old\\\\Neti.exe" --window'
+        fake["value"] = '"C:\\\\old\\\\RedHarvest.exe" --window'
         _as.ensure_default()
         check("autostart enabled choice re-syncs command", calls == [True], str(calls))
     finally:
@@ -380,7 +541,7 @@ def main() -> int:
     # --- login auto-sweep: --auto-collect flag + startup sweep helper --------
     import subprocess as _sp
 
-    import neti as _neti
+    import redharvest as _neti
     from core import pipeline as _pipe
 
     old_start = _pipe.start_refresh
@@ -394,9 +555,13 @@ def main() -> int:
         _pipe.start_refresh = old_start
     check("startup sweep helper starts 'startup' refresh", started1 is True and triggers == ["startup"], str(triggers))
     check("startup sweep helper respects already-running", started2 is False)
-    hp = _sp.run([sys.executable, str(ROOT / "neti.py"), "--help"],
+    hp = _sp.run([sys.executable, str(ROOT / "redharvest.py"), "--help"],
                  capture_output=True, text=True, timeout=30)
     check("launcher exposes --auto-collect", hp.returncode == 0 and "--auto-collect" in hp.stdout, hp.stdout[:80])
+    vp = _sp.run([sys.executable, str(ROOT / "redharvest.py"), "--version"],
+                 capture_output=True, text=True, timeout=30)
+    check("launcher version is RedHarvest 2.0.0", vp.returncode == 0 and "RedHarvest 2.0.0" in vp.stdout,
+          (vp.stdout or "").strip())
     # Every interactive GUI launch sweeps at startup; headless --no-browser
     # only sweeps when --auto-collect is passed explicitly.
     calls: list[tuple[str, bool]] = []
@@ -427,17 +592,34 @@ def main() -> int:
     try:
         _cfg.DATA_DIR = tmp_prefs
         check("prefs empty by default", _prefs.load() == {} and _prefs.get_vocab() is None)
-        _prefs.set_vocab("vedanta")
+        _prefs.set_vocab("ardent")
         check("prefs written to data/prefs.json", (tmp_prefs / "prefs.json").exists())
-        check("prefs reload vedanta", _prefs.load() == {"vocab": "vedanta"})
+        check("prefs reload ardent", _prefs.load() == {"vocab": "ardent"})
+        _prefs.set_vocab("arson")
+        check("prefs update arson", _prefs.get_vocab() == "arson")
+        _prefs.set_mode("dark")
+        check("prefs mode written + reloaded", _prefs.get_mode() == "dark"
+              and _prefs.load() == {"vocab": "arson", "mode": "dark"})
+        _prefs.set_mode("light")
+        check("prefs mode update light", _prefs.load() == {"vocab": "arson", "mode": "light"})
+        (tmp_prefs / "prefs.json").write_text('{"vocab": "hacker", "mode": "dark"}', encoding="utf-8")
+        check("prefs legacy hacker reads as arson", _prefs.load() == {"vocab": "arson", "mode": "dark"})
+        (tmp_prefs / "prefs.json").write_text('{"vocab": "vedanta"}', encoding="utf-8")
+        check("prefs legacy vedanta reads as ardent", _prefs.load() == {"vocab": "ardent"})
         _prefs.set_vocab("hacker")
-        check("prefs update hacker", _prefs.get_vocab() == "hacker")
+        check("prefs legacy input normalizes to arson", _prefs.get_vocab() == "arson")
         try:
             _prefs.set_vocab("bogus")
             bad_ok = False
         except ValueError:
             bad_ok = True
         check("prefs invalid value raises", bad_ok)
+        try:
+            _prefs.set_mode("sepia")
+            bad_mode = False
+        except ValueError:
+            bad_mode = True
+        check("prefs invalid mode raises", bad_mode)
         _prefs.clear()
         check("prefs clear -> default", _prefs.load() == {})
         (tmp_prefs / "prefs.json").write_text("{bad json", encoding="utf-8")
@@ -446,22 +628,41 @@ def main() -> int:
         _cfg.DATA_DIR = old_prefs_data
         shutil.rmtree(tmp_prefs, ignore_errors=True)
 
+    # --- legacy data/neti.db is migrated to data/redharvest.db --------------
+    old_mig_data = _cfg.DATA_DIR
+    tmp_mig = Path(tempfile.mkdtemp(prefix="redharvest-migrate-test-"))
+    try:
+        _cfg.DATA_DIR = tmp_mig
+        (tmp_mig / "neti.db").write_bytes(b"legacy-db")
+        _mig_path = _cfg.db_path()
+        check("legacy neti.db migrates to redharvest.db",
+              _mig_path.name == "redharvest.db" and _mig_path.exists()
+              and not (tmp_mig / "neti.db").exists()
+              and _mig_path.read_bytes() == b"legacy-db")
+        _cfg.db_path()
+        check("existing redharvest.db kept on repeat", _mig_path.exists())
+    finally:
+        _cfg.DATA_DIR = old_mig_data
+        shutil.rmtree(tmp_mig, ignore_errors=True)
+
     # --- desktop shortcut default (isolated: temp data dir + temp Desktop) ---
     import os
 
     from core import desktop_shortcut as _ds
 
     old_ds_data = _cfg.DATA_DIR
-    old_desktop_env = os.environ.get("NETI_DESKTOP_DIR")
-    tmp_ds = Path(tempfile.mkdtemp(prefix="neti-shortcut-test-"))
+    old_desktop_env = os.environ.get("REDHARVEST_DESKTOP_DIR")
+    old_desktop_legacy = os.environ.get("NETI_DESKTOP_DIR")
+    tmp_ds = Path(tempfile.mkdtemp(prefix="redharvest-shortcut-test-"))
     fake_desktop = tmp_ds / "Desktop"
     try:
         _cfg.DATA_DIR = tmp_ds / "data"
-        os.environ["NETI_DESKTOP_DIR"] = str(fake_desktop)
-        check("shortcut desktop dir override", _ds.shortcut_path() == fake_desktop / "Neti.lnk",
+        os.environ.pop("NETI_DESKTOP_DIR", None)
+        os.environ["REDHARVEST_DESKTOP_DIR"] = str(fake_desktop)
+        check("shortcut desktop dir override", _ds.shortcut_path() == fake_desktop / "RedHarvest.lnk",
               str(_ds.shortcut_path()))
         sc1 = _ds.ensure_default()
-        lnk = fake_desktop / "Neti.lnk"
+        lnk = fake_desktop / "RedHarvest.lnk"
         check("shortcut created on first launch", sc1.get("created") is True and lnk.exists(), str(sc1))
         check("shortcut marker written", _ds._read_marker() is not None and _ds._read_marker().get("path") == str(lnk))
         sc2 = _ds.ensure_default()
@@ -472,9 +673,13 @@ def main() -> int:
     finally:
         _cfg.DATA_DIR = old_ds_data
         if old_desktop_env is None:
+            os.environ.pop("REDHARVEST_DESKTOP_DIR", None)
+        else:
+            os.environ["REDHARVEST_DESKTOP_DIR"] = old_desktop_env
+        if old_desktop_legacy is None:
             os.environ.pop("NETI_DESKTOP_DIR", None)
         else:
-            os.environ["NETI_DESKTOP_DIR"] = old_desktop_env
+            os.environ["NETI_DESKTOP_DIR"] = old_desktop_legacy
         shutil.rmtree(tmp_ds, ignore_errors=True)
 
     # --- web_index collector: feedless researcher sites ----------------------
@@ -676,10 +881,14 @@ def main() -> int:
     _old_ai_data = _cfg.DATA_DIR
     _tmp_ai = Path(tempfile.mkdtemp(prefix="neti-ai-test-"))
     _cfg.DATA_DIR = _tmp_ai
-    _env_keys = list(_ai_set.LLM_ENV_KEYS) + list(_ai_set.GLOBAL_SEARCH_ENV)
-    for _vals in _ai_set.SEARCH_ENV_KEYS.values():
+    _env_keys = list(_ai_set.GLOBAL_LLM_ENV) + list(_ai_set.GLOBAL_SEARCH_ENV)
+    for _vals in list(_ai_set.LLM_ENV_KEYS.values()) + list(_ai_set.SEARCH_ENV_KEYS.values()):
         _env_keys += list(_vals)
-    _env_keys += ["NETI_LLM_BASE_URL", "NETI_LLM_MODEL", "NETI_SEARCH_PROVIDER", "NETI_SEARCH_BASE_URL", "NETI_LLM_PROVIDER"]
+    _env_keys += [
+        "NETI_LLM_BASE_URL", "NETI_LLM_MODEL", "NETI_SEARCH_PROVIDER", "NETI_SEARCH_BASE_URL", "NETI_LLM_PROVIDER",
+        "REDHARVEST_LLM_BASE_URL", "REDHARVEST_LLM_MODEL", "REDHARVEST_SEARCH_PROVIDER",
+        "REDHARVEST_SEARCH_BASE_URL", "REDHARVEST_LLM_PROVIDER",
+    ]
     _saved_env = {k: os.environ.get(k) for k in _env_keys}
     for k in _env_keys:
         os.environ.pop(k, None)
@@ -721,6 +930,84 @@ def main() -> int:
         check("ai unknown search provider rejected", _bad_prov)
         check("ai search providers registered",
               {"langsearch", "tavily", "brave", "serper", "exa", "generic"}.issubset(set(_ai_search.provider_names())))
+        _llm_provs = (_r0.get("providers") or {}).get("llm", [])
+        check("ai llm providers provider-agnostic",
+              {"openai_compatible", "tokenrouter", "openrouter", "deepseek", "openai", "groq",
+               "together", "fireworks", "mistral", "xai", "gemini", "ollama"}.issubset(set(_llm_provs)),
+              str(_llm_provs))
+        try:
+            _ai_set.save({"llm": {"provider": "nope"}})
+            _bad_llm_prov = False
+        except ValueError:
+            _bad_llm_prov = True
+        check("ai unknown llm provider rejected", _bad_llm_prov)
+        # Provider selection drives default base URL + per-provider env key.
+        _ai_set.save({"llm": {"provider": "deepseek", "base_url": "", "clear_key": True, "model": "deepseek-chat"}})
+        os.environ["DEEPSEEK_API_KEY"] = "ds-env-key-9999"
+        _ds = _ai_set.resolve_llm()
+        check("llm deepseek default url + per-provider env key",
+              _ds["provider"] == "deepseek" and _ds["base_url"] == "https://api.deepseek.com/v1"
+              and _ds["api_key"] == "ds-env-key-9999" and _ds["api_key_source"] == "env:DEEPSEEK_API_KEY"
+              and _ds["ready"] is True, str({k: _ds[k] for k in ("provider", "base_url", "api_key_source")}))
+        os.environ.pop("DEEPSEEK_API_KEY", None)
+        os.environ["REDHARVEST_LLM_API_KEY"] = "generic-llm-key-8888"
+        _gen = _ai_set.resolve_llm()
+        check("llm generic env key works across providers",
+              _gen["api_key"] == "generic-llm-key-8888"
+              and _gen["api_key_source"] == "env:REDHARVEST_LLM_API_KEY" and _gen["ready"] is True)
+        os.environ.pop("REDHARVEST_LLM_API_KEY", None)
+        _ai_set.save({"llm": {"provider": "ollama", "base_url": "", "clear_key": True, "model": "llama3"}})
+        _ol = _ai_set.resolve_llm()
+        check("llm local ollama keyless + default url",
+              _ol["provider"] == "ollama" and _ol["base_url"] == "http://localhost:11434/v1"
+              and _ol["ready"] is True and _ol["api_key"] == "", str({k: _ol[k] for k in ("provider", "base_url", "ready")}))
+        _ai_set.save({"llm": {"provider": "openrouter", "base_url": "", "clear_key": True}})
+        _or = _ai_set.resolve_llm()
+        check("llm openrouter default url", _or["provider"] == "openrouter"
+              and _or["base_url"] == "https://openrouter.ai/api/v1")
+        os.environ["TOKENROUTER_API_KEY"] = "tr-legacy-key-7777"
+        _ai_set.save({"llm": {"provider": "openai_compatible", "clear_key": True}})
+        _tr = _ai_set.resolve_llm()
+        check("llm openai_compatible keeps legacy env fallback + config url",
+              _tr["provider"] == "openai_compatible" and _tr["base_url"] == "https://api.tokenrouter.com/v1"
+              and _tr["api_key"] == "tr-legacy-key-7777" and _tr["api_key_source"] == "env:TOKENROUTER_API_KEY",
+              str({k: _tr[k] for k in ("provider", "base_url", "api_key_source")}))
+        os.environ.pop("TOKENROUTER_API_KEY", None)
+        _ai_set.save({"llm": {"provider": "openai_compatible", "base_url": "https://llm.example/v1",
+                              "model": "m-test", "api_key": "sk-test-secret-1234"}})
+
+        # Live web search endpoint: empty query + mock provider normalization.
+        class _LiveProvider:
+            name = "fakeprov"
+
+            def search(self, query, count=8, freshness_days=7, date_from=None, date_to=None):
+                return [{
+                    "title": "Live hit " + query, "url": "https://example.com/live",
+                    "snippet": "live snippet", "published": "2026-12-30",
+                    "provider": "fakeprov", "domain": "example.com",
+                }]
+
+        _orig_live_prov = _ai_search.get_search_provider
+        _orig_live_ready = _ai_set.resolve_search
+        r = client.post("/api/search/live", json={"query": "   "})
+        check("live search rejects empty query", r.status_code == 400, str(r.status_code))
+        try:
+            _ai_search.get_search_provider = lambda name, cfg=None: _LiveProvider()
+            r = client.post("/api/search/live", json={"query": "echo blancos", "count": 5})
+            _lj = r.json()
+            check("live search endpoint returns normalized results",
+                  r.status_code == 200 and _lj.get("ok") is True and _lj.get("count") == 1
+                  and _lj.get("provider") == "fakeprov"
+                  and _lj.get("results", [{}])[0].get("title") == "Live hit echo blancos"
+                  and _lj.get("results", [{}])[0].get("url") == "https://example.com/live",
+                  str(_lj)[:160])
+            _ai_set.resolve_search = lambda ov=None: {"ready": False, "enabled": True, "provider": "langsearch", "api_key": ""}
+            r = client.post("/api/search/live", json={"query": "x"})
+            check("live search needs configured provider", r.status_code == 400
+                  and "not configured" in str(r.json().get("detail", "")), str(r.status_code))
+        finally:
+            _ai_search.get_search_provider = _orig_live_prov
+            _ai_set.resolve_search = _orig_live_ready
 
         # LLM: JSON extraction + 429 retry + reasoning content
         check("llm json extraction tolerates fences/prose",
@@ -1025,9 +1312,9 @@ def main() -> int:
             _ai_search.get_search_provider = _orig_get_prov
         _a_urls = [i.url for i in _a_items]
         _a_by_url = {i.url: i for i in _a_items}
-        check("ai_search collector maps sources + dedupes",
-              len(_a_items) == 3 and _a_by_url["https://github.com/acme/c2"].source == "GITHUB"
-              and _a_by_url["https://x.com/a/status/9"].source == "X"
+        check("ai_search collector maps sources + dedupes + drops x.com",
+              len(_a_items) == 2 and _a_by_url["https://github.com/acme/c2"].source == "GITHUB"
+              and "https://x.com/a/status/9" not in _a_urls
               and _a_by_url["https://blog.example/new"].source == "BLOG"
               and _a_by_url["https://blog.example/new"].extra.get("published_inferred") is True
               and all(i.extra.get("discovered_by") == "ai_search" for i in _a_items)

@@ -9,8 +9,8 @@ from .config import logs_dir
 
 def setup_logging(level: int = logging.INFO) -> logging.Logger:
     root = logging.getLogger()
-    if getattr(root, "_neti_configured", False):
-        return logging.getLogger("neti")
+    if getattr(root, "_redharvest_configured", False):
+        return logging.getLogger("redharvest")
     logs_dir().mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     stream = logging.StreamHandler()
@@ -24,5 +24,5 @@ def setup_logging(level: int = logging.INFO) -> logging.Logger:
     # the collector report; keep warnings/errors only.
     for noisy in ("httpx", "httpcore", "urllib3"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
-    root._neti_configured = True  # type: ignore[attr-defined]
-    return logging.getLogger("neti")
+    root._redharvest_configured = True  # type: ignore[attr-defined]
+    return logging.getLogger("redharvest")

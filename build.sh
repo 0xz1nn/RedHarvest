@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Neti - build a single-file executable with PyInstaller (Linux/macOS).
-# Windows: use build.ps1. Output: dist/Neti (or Neti.exe on Windows).
+# RedHarvest - build a single-file executable with PyInstaller (Linux/macOS).
+# Windows: use build.ps1. Output: dist/RedHarvest (or RedHarvest.exe on Windows).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -16,5 +16,5 @@ if [ "${1:-}" = "--clean" ]; then
   rm -rf build dist
 fi
 
-"$PY" -m PyInstaller neti.spec --noconfirm --clean
+"$PY" -m PyInstaller redharvest.spec --noconfirm --clean
 ls -lh dist/

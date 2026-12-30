@@ -8,7 +8,7 @@ Every adapter normalizes its response to the same candidate shape:
 Built-in adapters: langsearch (default), tavily, brave, serper, exa, and
 ``generic`` (any JSON endpoint configured via ``ai.search.options``).
 Register a new one with ``@register_provider``; it becomes selectable
-everywhere (config, env NETI_SEARCH_PROVIDER, Settings UI).
+everywhere (config, env REDHARVEST_SEARCH_PROVIDER / legacy NETI_SEARCH_PROVIDER, Settings UI).
 """
 from __future__ import annotations
 
@@ -486,6 +486,29 @@ class GenericProvider(SearchProvider):
             if len(out) >= count:
                 break
         return out
+
+
+def live_search(cfg: dict, query: str, count: int = 10, freshness_days: int = 30) -> dict:
+    """Run a custom live web search through the configured provider."""
+    query = " ".join(str(query or "").split())
+    if not query:
+        raise SearchError("query is empty")
+    provider = get_search_provider(cfg.get("provider", ""), cfg)
+    if not cfg.get("api_key") and not cfg.get("allow_keyless") and provider.name not in ("generic",):
+        raise SearchError("search provider is not configured (add an API key in Settings)")
+    if provider.name == "generic" and not cfg.get("base_url"):
+        raise SearchError("generic search provider requires a base URL in Settings")
+    t0 = time.monotonic()
+    count = max(1, min(20, int(count or 10)))
+    results = provider.search(query, count=count, freshness_days=max(1, int(freshness_days or 30)))
+    return {
+        "ok": True,
+        "query": query,
+        "provider": provider.name,
+        "count": len(results),
+        "latency_ms": int((time.monotonic() - t0) * 1000),
+        "results": results,
+    }
 
 
 def test_search(cfg: dict, query: str = "red team C2 framework research", count: int = 2) -> dict:

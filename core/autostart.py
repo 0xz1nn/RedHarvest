@@ -2,8 +2,8 @@
 
 Used by the web API (/api/autostart), the sidebar toggle, and the launcher.
 The entry launches the desktop window and starts a background sweep at login
-("Neti.exe --window --auto-collect" when frozen, or the interpreter running
-neti.py in a source checkout with the same flags).
+("RedHarvest.exe --window --auto-collect" when frozen, or the interpreter running
+redharvest.py in a source checkout with the same flags).
 
 The executable enables autostart by default on its first GUI launch
 (``ensure_default``). The choice is persisted in ``data/autostart.json``:
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from core import config
 
-APP_NAME = "Neti"
+APP_NAME = "RedHarvest"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 CHOICE_FILE = "autostart.json"
 
@@ -34,7 +34,7 @@ def launch_command() -> str:
     if getattr(sys, "frozen", False):
         exe = Path(sys.executable).resolve()
         return f'"{exe}" --window --auto-collect'
-    script = Path(__file__).resolve().parent.parent / "neti.py"
+    script = Path(__file__).resolve().parent.parent / "redharvest.py"
     py = Path(sys.executable).resolve()
     pyw = py.with_name("pythonw.exe")
     if pyw.exists():

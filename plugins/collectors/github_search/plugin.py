@@ -63,7 +63,7 @@ class GitHubSearchCollector(CollectorPlugin):
         self._max_wait = float(config.get("max_rate_limit_wait", 75))
         token = str(config.get("token") or "").strip()
         headers = {
-            "User-Agent": "neti/1.0 (+local offensive-security collector)",
+            "User-Agent": "redharvest/2.0 (+local security research collector)",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
         }

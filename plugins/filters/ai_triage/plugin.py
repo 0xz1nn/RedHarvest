@@ -28,7 +28,7 @@ from core.textutil import strip_html
 CACHE_FILE = "ai_triage_cache.json"
 _LOCK = threading.RLock()
 
-SYSTEM_PROMPT = """You are the triage analyst for Neti, a curated offensive-security intelligence feed.
+SYSTEM_PROMPT = """You are the triage analyst for RedHarvest, a curated security research intelligence feed.
 
 The feed tracks newly published, practitioner-grade offensive security material:
 malware development, EDR/AV evasion, C2 frameworks, privilege escalation, Active Directory

@@ -30,7 +30,7 @@ UA_CHROME = (
 HEADER_SETS = [
     {"User-Agent": UA_CHROME, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7", "Accept-Language": "en-US,en;q=0.9"},
     {"User-Agent": "Mozilla/5.0"},
-    {"User-Agent": "neti/1.0 (feed reader)"},
+    {"User-Agent": "redharvest/2.0 (feed reader)"},
 ]
 PROBE_HEADERS = {"User-Agent": UA_CHROME, "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, text/html;q=0.5, */*;q=0.4"}
 _CODE_LINK_RE = re.compile(r"github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")

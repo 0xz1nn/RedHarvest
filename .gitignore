@@ -1,4 +1,4 @@
-# Neti — runtime state, secrets, build output
+# RedHarvest — runtime state, secrets, build output
 .venv/
 __pycache__/
 *.pyc

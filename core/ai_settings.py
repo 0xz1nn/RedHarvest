@@ -18,7 +18,36 @@ from . import config
 _LOCK = threading.RLock()
 FILE = "ai.json"
 
-LLM_PROVIDERS = ("openai_compatible",)
+# Every provider speaks the OpenAI-compatible /chat/completions protocol; the
+# name only selects a default base URL and which per-provider env key to read.
+LLM_PROVIDERS = (
+    "openai_compatible",
+    "tokenrouter",
+    "openrouter",
+    "deepseek",
+    "openai",
+    "groq",
+    "together",
+    "fireworks",
+    "mistral",
+    "xai",
+    "gemini",
+    "ollama",
+)
+LLM_BASE_URLS: dict[str, str] = {
+    "openai_compatible": "",
+    "tokenrouter": "https://api.tokenrouter.com/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "deepseek": "https://api.deepseek.com/v1",
+    "openai": "https://api.openai.com/v1",
+    "groq": "https://api.groq.com/openai/v1",
+    "together": "https://api.together.xyz/v1",
+    "fireworks": "https://api.fireworks.ai/inference/v1",
+    "mistral": "https://api.mistral.ai/v1",
+    "xai": "https://api.x.ai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "ollama": "http://localhost:11434/v1",
+}
 DEFAULT_LLM: dict[str, Any] = {
     "provider": "openai_compatible",
     "base_url": "https://api.tokenrouter.com/v1",
@@ -36,7 +65,22 @@ DEFAULT_SEARCH: dict[str, Any] = {
     "timeout": 30,
     "allow_keyless": False,
 }
-LLM_ENV_KEYS = ("NETI_LLM_API_KEY", "TOKENROUTER_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY")
+GLOBAL_LLM_ENV = ("REDHARVEST_LLM_API_KEY", "NETI_LLM_API_KEY")
+LLM_ENV_KEYS: dict[str, tuple[str, ...]] = {
+    # openai_compatible keeps the legacy env fallbacks for existing installs.
+    "openai_compatible": ("TOKENROUTER_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"),
+    "tokenrouter": ("TOKENROUTER_API_KEY",),
+    "openrouter": ("OPENROUTER_API_KEY",),
+    "deepseek": ("DEEPSEEK_API_KEY",),
+    "openai": ("OPENAI_API_KEY",),
+    "groq": ("GROQ_API_KEY",),
+    "together": ("TOGETHER_API_KEY",),
+    "fireworks": ("FIREWORKS_API_KEY",),
+    "mistral": ("MISTRAL_API_KEY",),
+    "xai": ("XAI_API_KEY",),
+    "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+    "ollama": (),
+}
 SEARCH_ENV_KEYS: dict[str, tuple[str, ...]] = {
     "langsearch": ("LANGSEARCH_API_KEY", "LANGSERCH_API_KEY"),
     "tavily": ("TAVILY_API_KEY",),
@@ -45,7 +89,7 @@ SEARCH_ENV_KEYS: dict[str, tuple[str, ...]] = {
     "exa": ("EXA_API_KEY",),
     "generic": (),
 }
-GLOBAL_SEARCH_ENV = ("NETI_SEARCH_API_KEY",)
+GLOBAL_SEARCH_ENV = ("REDHARVEST_SEARCH_API_KEY", "NETI_SEARCH_API_KEY")
 
 # Discovery defaults (merged with config/sources.yaml `ai_discovery`, plugin
 # overrides, and the user's saved `discovery` block in data/ai.json).
@@ -114,9 +158,22 @@ def resolve_llm(overrides: dict | None = None) -> dict:
         return default
 
     out: dict[str, Any] = {}
-    out["provider"] = str(ov.get("provider") or stored.get("provider") or os.environ.get("NETI_LLM_PROVIDER") or base.get("provider") or "openai_compatible")
-    out["base_url"] = str(ov.get("base_url") or stored.get("base_url") or os.environ.get("NETI_LLM_BASE_URL") or base.get("base_url") or "").strip()
-    out["model"] = str(ov.get("model") or stored.get("model") or os.environ.get("NETI_LLM_MODEL") or base.get("model") or "").strip()
+    out["provider"] = str(ov.get("provider") or stored.get("provider")
+                          or os.environ.get("REDHARVEST_LLM_PROVIDER") or os.environ.get("NETI_LLM_PROVIDER")
+                          or base.get("provider") or "openai_compatible").strip().lower()
+    base_provider = str(base.get("provider") or "openai_compatible").strip().lower()
+    explicit_url = str(ov.get("base_url") or stored.get("base_url")
+                       or os.environ.get("REDHARVEST_LLM_BASE_URL") or os.environ.get("NETI_LLM_BASE_URL")
+                       or "").strip()
+    if not explicit_url:
+        if out["provider"] == base_provider and base.get("base_url"):
+            explicit_url = str(base.get("base_url")).strip()
+        else:
+            explicit_url = LLM_BASE_URLS.get(out["provider"], "")
+    out["base_url"] = explicit_url
+    out["model"] = str(ov.get("model") or stored.get("model")
+                       or os.environ.get("REDHARVEST_LLM_MODEL") or os.environ.get("NETI_LLM_MODEL")
+                       or base.get("model") or "").strip()
     out["timeout"] = _num(pick("timeout", default=base.get("timeout", 90)), 90.0, 2.0, 600.0)
     out["max_tokens"] = int(_num(pick("max_tokens", default=base.get("max_tokens", 2000)), 2000.0, 16.0, 64000.0))
     out["temperature"] = _num(pick("temperature", default=base.get("temperature", 0)), 0.0, 0.0, 2.0)
@@ -138,7 +195,7 @@ def resolve_llm(overrides: dict | None = None) -> dict:
             key, source = k, label
             break
     if not key:
-        for name in LLM_ENV_KEYS:
+        for name in GLOBAL_LLM_ENV + LLM_ENV_KEYS.get(out["provider"], ()):
             v = _clean_str(os.environ.get(name))
             if v:
                 key, source = v, f"env:{name}"
@@ -167,8 +224,12 @@ def resolve_search(overrides: dict | None = None) -> dict:
     ov = overrides if isinstance(overrides, dict) else {}
 
     out: dict[str, Any] = {}
-    out["provider"] = str(ov.get("provider") or stored.get("provider") or os.environ.get("NETI_SEARCH_PROVIDER") or base.get("provider") or "langsearch").strip().lower()
-    out["base_url"] = str(ov.get("base_url") if isinstance(ov.get("base_url"), str) else stored.get("base_url") or os.environ.get("NETI_SEARCH_BASE_URL") or base.get("base_url") or "").strip()
+    out["provider"] = str(ov.get("provider") or stored.get("provider")
+                          or os.environ.get("REDHARVEST_SEARCH_PROVIDER") or os.environ.get("NETI_SEARCH_PROVIDER")
+                          or base.get("provider") or "langsearch").strip().lower()
+    out["base_url"] = str(ov.get("base_url") if isinstance(ov.get("base_url"), str) else stored.get("base_url")
+                          or os.environ.get("REDHARVEST_SEARCH_BASE_URL") or os.environ.get("NETI_SEARCH_BASE_URL")
+                          or base.get("base_url") or "").strip()
     out["timeout"] = _num((ov.get("timeout") if ov.get("timeout") is not None else stored.get("timeout", base.get("timeout", 30))), 30.0, 2.0, 300.0)
     out["allow_keyless"] = bool(stored.get("allow_keyless", base.get("allow_keyless", False)))
     # Provider-specific generic options (power users editing ai.json / sources.yaml).
@@ -326,12 +387,23 @@ def save(payload: dict) -> dict:
         llm_new = payload.get("llm")
         if isinstance(llm_new, dict):
             cur = dict(raw.get("llm") or {}) if isinstance(raw.get("llm"), dict) else {}
+            prev_prov = str(cur.get("provider") or "").strip().lower()
+            prov_changed = False
             if "provider" in llm_new:
-                prov = str(llm_new.get("provider") or "").strip()
+                prov = str(llm_new.get("provider") or "").strip().lower()
                 if prov and prov not in LLM_PROVIDERS:
                     raise ValueError(f"unknown LLM provider: {prov!r}")
                 if prov:
+                    prov_changed = bool(prev_prov and prev_prov != prov)
                     cur["provider"] = prov
+            if "base_url" not in llm_new and prov_changed:
+                # Switching provider retargets the default endpoint for the
+                # new provider unless the caller supplies its own base_url.
+                default_url = LLM_BASE_URLS.get(cur.get("provider", ""), "")
+                if default_url:
+                    cur["base_url"] = default_url
+                else:
+                    cur.pop("base_url", None)
             for k in ("base_url", "model"):
                 if k in llm_new and isinstance(llm_new[k], str):
                     cur[k] = llm_new[k].strip()
@@ -405,14 +477,17 @@ def save(payload: dict) -> dict:
                         raise ValueError(f"invalid numeric value for {k}")
             raw["discovery"] = cur
         path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, path)
         try:
-            os.chmod(path, 0o600)
-        except OSError:
-            pass
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, path)
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+        except OSError as exc:
+            raise ValueError(f"could not save settings to {path.name}: {exc}") from exc
     return redacted()
 
 

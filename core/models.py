@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from dateutil import parser as dateutil_parser
 
-SOURCES = ("GITHUB", "X", "BLOG", "CVE")
+SOURCES = ("GITHUB", "BLOG", "CVE")
 
 # Query parameters that never change the identity of a page.
 TRACKING_PARAMS = {
@@ -18,7 +18,6 @@ TRACKING_PARAMS = {
     "mc_cid", "mc_eid", "igshid", "_hsenc", "_hsmi", "mkt_tok", "vero_id", "oly_enc_id",
     "oly_anon_id", "spm", "sc_channel", "sc_campaign", "sc_medium", "sc_content",
 }
-TWITTER_HOSTS = {"twitter.com", "www.twitter.com", "mobile.twitter.com", "x.com", "www.x.com", "mobile.x.com"}
 
 
 def utc_now() -> datetime:

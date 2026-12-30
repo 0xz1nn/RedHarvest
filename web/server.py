@@ -1,4 +1,4 @@
-"""Neti — FastAPI backend + static frontend server.
+"""RedHarvest — FastAPI backend + static frontend server.
 
 Run:
     uvicorn web.server:app --host 127.0.0.1 --port 8787
@@ -22,7 +22,18 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from core import ai_health, ai_llm, ai_search, ai_settings, autostart, db, pipeline, prefs
+from core import (
+    ai_health,
+    ai_llm,
+    ai_search,
+    ai_settings,
+    autostart,
+    collector_prefs,
+    db,
+    pipeline,
+    prefs,
+    topic_keywords,
+)
 from core.config import (
     app_settings,
     ensure_dirs,
@@ -49,14 +60,29 @@ setup_logging()
 db.init_db()
 db.mark_stale_runs()
 
-app = FastAPI(title="Neti", version="1.0.0", docs_url="/api/docs", redoc_url=None)
-app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+class _NoCacheStaticFiles(StaticFiles):
+    """Static assets that never go stale in WebView/browser caches.
+
+    The app updates in place on disk, so a cached old styles.css/app.js must
+    never be paired with a newer index.html.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        return response
+
+
+app = FastAPI(title="RedHarvest", version="2.0.0", docs_url="/api/docs", redoc_url=None)
+app.mount("/static", _NoCacheStaticFiles(directory=str(WEB_DIR)), name="static")
 
 # Unique per server process: the first-visit banner is scoped to a launch, so
 # every app start (manual open or login auto-run) shows it again, while a
 # reload inside the same running instance does not.
 LAUNCH_ID = uuid.uuid4().hex
-_BANNER_TOKEN = "__NETI_LAUNCH_ID__"
+_BANNER_TOKEN = "__REDHARVEST_LAUNCH_ID__"
 
 
 # ---------------------------------------------------------------------------
@@ -111,6 +137,32 @@ def _sources_health() -> list[dict[str, Any]]:
     return out
 
 
+def _collectors_payload() -> list[dict[str, Any]]:
+    """Every registered collector with effective + shipped-default state."""
+    reg = get_registry()
+    sources_cfg = load_sources()
+    plugins_cfg = load_plugins()
+    specs = pipeline.enabled_collectors(reg, sources_cfg, plugins_cfg)
+    user_overrides = collector_prefs.load()
+    out: list[dict[str, Any]] = []
+    for spec in specs:
+        manifest = spec["manifest"]
+        default_enabled, _ = pipeline.plugin_settings(
+            plugins_cfg, "collectors", spec["name"], manifest
+        )
+        out.append({
+            "name": spec["name"],
+            "label": spec["label"],
+            "source": spec["source"],
+            "enabled": bool(spec["enabled"]),
+            "default_enabled": bool(default_enabled),
+            "overridden": spec["name"] in user_overrides,
+            "config_section": manifest.get("config_section") or spec["name"],
+            "description": manifest.get("description") or "",
+        })
+    return out
+
+
 def _themes() -> dict[str, dict]:
     reg = get_registry()
     out: dict[str, dict] = {}
@@ -151,7 +203,24 @@ class AutostartIn(BaseModel):
 
 
 class PrefsIn(BaseModel):
-    vocab: str
+    vocab: str | None = None
+    mode: str | None = None
+
+
+class CollectorToggleIn(BaseModel):
+    name: str
+    enabled: bool
+
+
+class TopicKeywordIn(BaseModel):
+    topic: str
+    keyword: str
+
+
+class LiveSearchIn(BaseModel):
+    query: str
+    count: int = 10
+    freshness_days: int = 30
 
 
 class AISettingsIn(BaseModel):
@@ -212,11 +281,14 @@ def bootstrap():
         "fixed": vocab.get("fixed") or {},
         "topic_vocab": vocab.get("topic_vocab") or [],
         "theme_follows_vocab": bool(vocab.get("theme_follows_vocab", True)),
-        "theme_by_vocab": vocab.get("theme_by_vocab") or {"vedanta": "advaita", "hacker": "rudra"},
+        "theme_by_vocab": vocab.get("theme_by_vocab") or {"ardent": "advaita", "arson": "rudra"},
         "default_range": vocab.get("default_range", "30d"),
-        "default_vocab": vocab.get("default_vocab", "vedanta"),
+        "default_vocab": vocab.get("default_vocab", "arson"),
+        "default_mode": vocab.get("default_mode") or prefs.DEFAULT_MODE,
         "themes": _themes(),
         "sources": SOURCES,
+        "collectors": _collectors_payload(),
+        "topic_keywords": topic_keywords.load(),
         "threshold": _threshold(),
         "lookback_days": app_cfg.get("lookback_days", 14),
         "scoring": filters.get("scoring") or {},
@@ -233,21 +305,91 @@ def bootstrap():
 # ---------------------------------------------------------------------------
 @app.get("/api/prefs")
 def prefs_get():
-    return {"vocab": prefs.get_vocab(), "default_vocab": load_vocab().get("default_vocab", "hacker")}
+    return {
+        "vocab": prefs.get_vocab(),
+        "mode": prefs.get_mode(),
+        "default_vocab": load_vocab().get("default_vocab", "arson"),
+        "default_mode": prefs.DEFAULT_MODE,
+    }
 
 
 @app.post("/api/prefs")
 def prefs_set(body: PrefsIn):
+    if body.vocab is None and body.mode is None:
+        raise HTTPException(status_code=400, detail="nothing to save (provide vocab and/or mode)")
     try:
-        saved = prefs.set_vocab(body.vocab)
+        if body.vocab is not None:
+            prefs.set_vocab(body.vocab)
+        if body.mode is not None:
+            prefs.set_mode(body.mode)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    return {"vocab": saved["vocab"], "saved": True}
+    cur = prefs.load()
+    return {"vocab": cur.get("vocab"), "mode": cur.get("mode"), "saved": True}
 
 
 @app.delete("/api/prefs")
 def prefs_clear():
     return prefs.clear()
+
+
+# ---------------------------------------------------------------------------
+# Collectors (sources): enable/disable persisted in data/collectors.json
+# ---------------------------------------------------------------------------
+@app.get("/api/collectors")
+def collectors_get():
+    return {"collectors": _collectors_payload()}
+
+
+@app.post("/api/collectors")
+def collectors_set(body: CollectorToggleIn):
+    valid = {c["name"] for c in _collectors_payload()}
+    if body.name not in valid:
+        raise HTTPException(status_code=404, detail=f"unknown collector: {body.name}")
+    try:
+        collector_prefs.set_enabled(body.name, bool(body.enabled))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {
+        "collectors": _collectors_payload(),
+        "updated": body.name,
+        "enabled": bool(body.enabled),
+    }
+
+
+@app.delete("/api/collectors")
+def collectors_reset():
+    collector_prefs.clear()
+    return {"collectors": _collectors_payload()}
+
+
+# ---------------------------------------------------------------------------
+# Topic keywords: custom user keywords persisted in data/topics.json
+# ---------------------------------------------------------------------------
+@app.get("/api/topics/keywords")
+def topic_keywords_get():
+    return {
+        "topics": topic_keywords.load(),
+        "topic_vocab": load_vocab().get("topic_vocab") or [],
+    }
+
+
+@app.post("/api/topics/keywords")
+def topic_keywords_add(body: TopicKeywordIn):
+    try:
+        topics = topic_keywords.add_keyword(body.topic, body.keyword)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"topics": topics, "topic_vocab": load_vocab().get("topic_vocab") or []}
+
+
+@app.delete("/api/topics/keywords")
+def topic_keywords_remove(topic: str = Query(...), keyword: str = Query(...)):
+    try:
+        topics = topic_keywords.remove_keyword(topic, keyword)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"topics": topics, "topic_vocab": load_vocab().get("topic_vocab") or []}
 
 
 # ---------------------------------------------------------------------------
@@ -365,10 +507,11 @@ def ai_test(body: AITestIn):
 @app.get("/api/items")
 def items(
     request: Request,
-    source: str | None = Query(default=None, description="GITHUB|X|BLOG|CVE (comma separated)"),
+    source: str | None = Query(default=None, description="GITHUB|BLOG|CVE (comma separated)"),
     topic: str | None = Query(default=None, description="topic tag(s), comma separated"),
     range: str = Query(default="30d", alias="range", description="24h|7d|30d|all"),
     q: str | None = Query(default=None, description="free text search"),
+    scope: str = Query(default="feed", description="feed (filtered) | all (unfiltered stored search)"),
     limit: int = Query(default=500, ge=1, le=2000),
     offset: int = Query(default=0, ge=0),
 ):
@@ -377,12 +520,18 @@ def items(
     watch = db.list_watchlist()
     saved_map = db.saved_id_map()
 
+    scope_norm = "all" if (scope or "").strip().lower() in ("all", "unfiltered", "everywhere") else "feed"
     sources = [s.strip().upper() for s in (source or "").split(",") if s.strip()]
     topics = [t.strip().lower() for t in (topic or "").split(",") if t.strip()]
     today = date.today()
     cutoff: str | None = None
     rng = (range or "30d").lower()
-    if rng == "24h":
+    if scope_norm == "all":
+        # Unfiltered search: ignore source/topic/date window, search every stored row.
+        sources = []
+        topics = []
+        rng = "all"
+    elif rng == "24h":
         cutoff = (today - timedelta(days=1)).isoformat()
     elif rng == "7d":
         cutoff = (today - timedelta(days=7)).isoformat()
@@ -442,6 +591,7 @@ def items(
         "watchlist_active": bool(watch),
         "watchlist_count": len(watch),
         "hits_in_view": sum(1 for it in page if it["hit"]),
+        "scope": scope_norm,
         "filters": {
             "source": sources,
             "topic": topics,
@@ -450,6 +600,23 @@ def items(
         },
         "generated_at": utc_now().isoformat(),
     }
+
+
+@app.post("/api/search/live")
+def search_live(body: LiveSearchIn):
+    """Custom/live web search through the configured search provider."""
+    query = (body.query or "").strip()
+    if not query:
+        raise HTTPException(status_code=400, detail="query is required")
+    cfg = ai_settings.resolve_search()
+    if not cfg.get("ready"):
+        raise HTTPException(status_code=400, detail="search provider is not configured (add an API key in Settings)")
+    try:
+        return ai_search.live_search(cfg, query, count=body.count, freshness_days=body.freshness_days)
+    except ai_search.SearchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"live search failed: {type(exc).__name__}: {exc}")
 
 
 @app.get("/api/stats")
@@ -507,6 +674,12 @@ def refresh():
         return JSONResponse({"started": False, "running": True, "state": pipeline.get_state()}, status_code=200)
     started = pipeline.start_refresh("manual")
     return JSONResponse({"started": bool(started), "running": True, "state": pipeline.get_state()}, status_code=202 if started else 200)
+
+
+@app.post("/api/refresh/cancel")
+def refresh_cancel():
+    cancelling = pipeline.cancel_refresh()
+    return {"cancelling": bool(cancelling), "running": pipeline.is_running(), "state": pipeline.get_state()}
 
 
 @app.get("/api/refresh/status")

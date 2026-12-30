@@ -1,7 +1,7 @@
 name: advaita
 type: theme
 version: 1.0.0
-description: Advaita — Vedanta theme (dark, saffron/gold accent, humanist type, bindu motif)
+description: Advaita — Ardent theme (dark, saffron/gold accent, humanist type, bindu motif)
 entry: plugin.py
 class: AdvaitaTheme
 enabled: true
