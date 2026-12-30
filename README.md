@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
 </p>
 
-![RedHarvest](./assets/RedHarvest.gif)
+[![RedHarvest](./assets/RedHarvest.gif)](./assets/RedHarvest.mp4)
 
 
 ---
