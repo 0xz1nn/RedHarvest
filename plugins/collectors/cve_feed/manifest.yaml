@@ -1,0 +1,10 @@
+name: cve_feed
+type: collector
+version: 1.0.0
+description: Vulnerability feeds — NVD 2.0 recent, Exploit-DB RSS, GitHub Security Advisories
+entry: plugin.py
+class: CVEFeedCollector
+source: CVE
+label: CVE / vulnerability feeds
+config_section: cve
+enabled: true

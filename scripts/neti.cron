@@ -1,0 +1,10 @@
+# Neti — cron schedule (alternative to the systemd timer)
+# Install:  crontab -e   and paste the line below, then :wq
+# Adjust /opt/neti and the Python path if you installed elsewhere.
+#
+# Runs at :17 past every 4th hour, logs to data/logs/cron.log.
+# The standalone collector shares the SQLite DB with the web app; WAL mode lets
+# the UI keep serving while a sweep writes. Never put collection in a request.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+17 */4 * * * cd /opt/neti && .venv/bin/python scripts/collect.py --quiet >> data/logs/cron.log 2>&1

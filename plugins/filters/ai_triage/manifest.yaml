@@ -1,0 +1,9 @@
+name: ai_triage
+type: filter
+version: 1.0.0
+description: LLM keep/drop triage with relevance, topics, summary and rationale; per-URL verdict cache; falls back to the keyword path when unavailable
+entry: plugin.py
+class: AITriageFilter
+config_section: ai_triage
+order: 5
+enabled: true

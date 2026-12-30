@@ -1,0 +1,651 @@
+# =============================================================================
+# Neti — filtering, scoring, tagging, validation
+# =============================================================================
+# Layer 3 of the source framework. Collectors crawl everything; these rules
+# decide what enters the feed and how it is scored. Plugins read this file as
+# their base config (plus per-plugin overrides in config/plugins.yaml).
+
+# -----------------------------------------------------------------------------
+# KEYWORD MATRIX (filters/keyword_matrix)
+# -----------------------------------------------------------------------------
+# Include if >= 1 positive keyword matches title/description/topics.
+# Weights are symbolic: high | normal | low (numbers live in scoring).
+keyword_matrix:
+  categories:
+    maldev:
+      keywords:
+        - {term: "shellcode loader", weight: high}
+        - {term: "reflective loading", weight: high}
+        - {term: "reflective loader", weight: high}
+        - {term: "process hollowing", weight: high}
+        - {term: "module stomping", weight: high}
+        - {term: "sleep obfuscation", weight: high}
+        - {term: "call stack spoofing", weight: high}
+        - {term: "PPID spoofing", weight: high}
+        - {term: "API hashing", weight: high}
+        - {term: "direct syscall", weight: high}
+        - {term: "indirect syscall", weight: high}
+        - {term: "shellcode", weight: normal}
+        - {term: "implant", weight: normal}
+        - {term: "beacon", weight: normal}
+        - {term: "stager", weight: normal}
+        - {term: "in-memory execution", weight: normal}
+        - {term: "process injection", weight: normal}
+        - {term: "DLL injection", weight: normal}
+        - {term: "PE injection", weight: normal}
+        - {term: "NTAPI", weight: normal}
+        # NOTE: bare "loader", "syscall", "obfuscation", "packer" are deliberately
+        # NOT keywords — they match GPU drivers, OS bootloaders, HashiCorp Packer,
+        # etc. Always require an offensive compound (shellcode loader, direct syscall).
+        - {term: "DLL sideloading", weight: normal}
+        - {term: "DLL hijacking", weight: normal}
+        - {term: "malware development", weight: normal}
+        - {term: "malware dev", weight: normal}
+        - {term: "payload development", weight: normal}
+        - {term: "position-independent code", weight: normal}
+        - {term: "PIC shellcode", weight: normal}
+        - {term: "shellcode injection", weight: normal}
+        - {term: "shellcode execution", weight: normal}
+        - {term: "code cave", weight: normal}
+        - {term: "manual mapping", weight: normal}
+        # --- expanded ---
+        - {term: "BYOVD", weight: high}
+        - {term: "vulnerable driver", weight: high}
+        - {term: "thread pool injection", weight: high}
+        - {term: "PoolParty", weight: high}
+        - {term: "threadless injection", weight: high}
+        - {term: "early bird APC", weight: high}
+        - {term: "early cascade injection", weight: high}
+        - {term: "process ghosting", weight: high}
+        - {term: "process herpaderping", weight: high}
+        - {term: "phantom DLL hollowing", weight: high}
+        - {term: "return address spoofing", weight: high}
+        - {term: "stack spoofing", weight: high}
+        - {term: "hardware breakpoint hooking", weight: high}
+        - {term: "user-defined reflective loader", weight: high}
+        - {term: "beacon object file", weight: high}
+        - {term: "hell's gate", weight: high}
+        - {term: "halo's gate", weight: high}
+        - {term: "tartarus gate", weight: high}
+        - {term: "SysWhispers", weight: high}
+        - {term: "APC injection", weight: normal}
+        - {term: "thread hijacking", weight: normal}
+        - {term: "process doppelganging", weight: normal}
+        - {term: "process doppelgänging", weight: normal}
+        - {term: "DLL proxying", weight: normal}
+        - {term: "AppDomain injection", weight: normal}
+        - {term: "AppDomainManager", weight: normal}
+        - {term: "COFF loader", weight: normal}
+        - {term: "Donut shellcode", weight: normal}
+        - {term: "sRDI", weight: normal}
+        - {term: "PE packer", weight: normal}
+        - {term: "shellcode encryption", weight: normal}
+        - {term: "shellcode obfuscation", weight: normal}
+        - {term: "PEB walking", weight: normal}
+        - {term: "IAT hooking", weight: normal}
+        - {term: "inline hooking", weight: normal}
+        - {term: "vectored exception handler", weight: normal}
+        - {term: "vectored syscall", weight: normal}
+        - {term: "fiber execution", weight: normal}
+        - {term: "callback injection", weight: normal}
+        - {term: "Windows internals offensive", weight: normal}
+        - {term: "kernel rootkit", weight: normal}
+        - {term: "eBPF rootkit", weight: normal}
+        - {term: "UEFI bootkit", weight: normal}
+        - {term: "infostealer analysis", weight: normal}
+        - {term: "Nim malware", weight: normal}
+        - {term: "Rust malware", weight: normal}
+        - {term: "Go malware", weight: normal}
+        - {term: "Zig shellcode", weight: normal}
+        - {term: "OffensiveNim", weight: normal}
+        - {term: "OffensiveRust", weight: normal}
+        - {term: "CsWhispers", weight: normal}
+        - {term: "D/Invoke", weight: normal}
+        - {term: "Havoc Demon", weight: normal}
+        - {term: "Crystal Palace", weight: normal}
+    evasion:
+      keywords:
+        - {term: "EDR evasion", weight: high}
+        - {term: "EDR bypass", weight: high}
+        - {term: "AMSI bypass", weight: high}
+        - {term: "ETW patching", weight: high}
+        - {term: "AV bypass", weight: high}
+        - {term: "defender bypass", weight: high}
+        - {term: "unhooking", weight: high}
+        - {term: "sandbox evasion", weight: high}
+        - {term: "userland hooking", weight: normal}
+        - {term: "AV evasion", weight: normal}
+        - {term: "anti-analysis", weight: normal}
+        - {term: "anti-debug", weight: normal}
+        - {term: "VM detection", weight: normal}
+        - {term: "crypter", weight: normal}
+        - {term: "sleep mask", weight: normal}
+        - {term: "binary obfuscation", weight: normal}
+        - {term: "ETW bypass", weight: high}
+        - {term: "ETW evasion", weight: high}
+        - {term: "AMSI patch", weight: high}
+        # --- expanded ---
+        - {term: "EDR killer", weight: high}
+        - {term: "EDR silencing", weight: high}
+        - {term: "EDRSilencer", weight: high}
+        - {term: "EDRSandblast", weight: high}
+        - {term: "kernel callback removal", weight: high}
+        - {term: "PPL bypass", weight: high}
+        - {term: "PPLKiller", weight: high}
+        - {term: "LSA protection bypass", weight: high}
+        - {term: "HVCI bypass", weight: high}
+        - {term: "VBS bypass", weight: high}
+        - {term: "Smart App Control bypass", weight: high}
+        - {term: "WDAC bypass", weight: high}
+        - {term: "AppLocker bypass", weight: high}
+        - {term: "Credential Guard bypass", weight: high}
+        - {term: "ETW-Ti", weight: high}
+        - {term: "AMSI evasion", weight: high}
+        - {term: "PatchGuard", weight: normal}
+        - {term: "driver signature enforcement", weight: normal}
+        - {term: "DSE bypass", weight: normal}
+        - {term: "minifilter unload", weight: normal}
+        - {term: "WFP filter abuse", weight: normal}
+        - {term: "Mark-of-the-Web bypass", weight: normal}
+        - {term: "MOTW bypass", weight: normal}
+        - {term: "SmartScreen bypass", weight: normal}
+        - {term: "constrained language mode", weight: normal}
+        - {term: "CLM bypass", weight: normal}
+        - {term: "PowerShell downgrade", weight: normal}
+        - {term: "Defender exclusion", weight: normal}
+        - {term: "tamper protection", weight: normal}
+        - {term: "memory scanner evasion", weight: normal}
+        - {term: "YARA evasion", weight: normal}
+        - {term: "Elastic EDR", weight: normal}
+        - {term: "CrowdStrike Falcon bypass", weight: normal}
+        - {term: "SentinelOne bypass", weight: normal}
+        - {term: "LOLBin", weight: normal}
+        - {term: "LOLBAS", weight: normal}
+        - {term: "LOLDrivers", weight: normal}
+        - {term: "GTFOBins", weight: normal}
+        - {term: "living off the land", weight: normal}
+        - {term: "ScareCrow", weight: normal}
+        - {term: "ThreatCheck", weight: normal}
+        - {term: "timestomping", weight: normal}
+        - {term: "indicator removal", weight: normal}
+    c2:
+      keywords:
+        - {term: "C2 framework", weight: high}
+        - {term: "malleable profile", weight: high}
+        - {term: "Cobalt Strike", weight: high}
+        - {term: "Brute Ratel", weight: high}
+        - {term: "Adaptix", weight: high}
+        - {term: "command and control", weight: normal}
+        - {term: "redirector", weight: normal}
+        - {term: "team server", weight: normal}
+        - {term: "C2 server", weight: normal}
+        - {term: "C2 infrastructure", weight: normal}
+        - {term: "C2 profile", weight: normal}
+        - {term: "C2 channel", weight: normal}
+        # --- expanded ---
+        - {term: "Sliver C2", weight: high}
+        - {term: "Havoc C2", weight: high}
+        - {term: "Havoc framework", weight: high}
+        - {term: "Mythic C2", weight: high}
+        - {term: "Mythic agent", weight: high}
+        - {term: "Nighthawk C2", weight: high}
+        - {term: "Outflank OST", weight: high}
+        - {term: "AdaptixC2", weight: high}
+        - {term: "UDRL", weight: high}
+        - {term: "sleepmask kit", weight: high}
+        - {term: "aggressor script", weight: high}
+        - {term: "Metasploit module", weight: normal}
+        - {term: "Meterpreter", weight: normal}
+        - {term: "PoshC2", weight: normal}
+        - {term: "Merlin C2", weight: normal}
+        - {term: "Covenant C2", weight: normal}
+        - {term: "Empire C2", weight: normal}
+        - {term: "Villain C2", weight: normal}
+        - {term: "Loki C2", weight: normal}
+        - {term: "domain fronting", weight: normal}
+        - {term: "DNS C2", weight: normal}
+        - {term: "DNS tunneling", weight: normal}
+        - {term: "C2 over", weight: normal}
+        - {term: "C2 redirector", weight: normal}
+        - {term: "SOCKS proxy implant", weight: normal}
+        - {term: "reverse tunnel", weight: normal}
+        - {term: "Ligolo", weight: normal}
+        - {term: "Ligolo-ng", weight: normal}
+        - {term: "Chisel tunnel", weight: normal}
+        - {term: "GraphStrike", weight: normal}
+        - {term: "External C2", weight: normal}
+        - {term: "BOF development", weight: normal}
+    privesc:
+      keywords:
+        - {term: "local privilege escalation", weight: high}
+        - {term: "token impersonation", weight: high}
+        - {term: "UAC bypass", weight: high}
+        - {term: "Kerberoasting", weight: high}
+        - {term: "AS-REP", weight: high}
+        - {term: "DCSync", weight: high}
+        - {term: "SeImpersonate", weight: high}
+        - {term: "privilege escalation", weight: normal}
+        - {term: "domain privilege escalation", weight: normal}
+        - {term: "Potato", weight: normal}
+        - {term: "JuicyPotato", weight: normal}
+        - {term: "RoguePotato", weight: normal}
+        - {term: "SweetPotato", weight: normal}
+        - {term: "GodPotato", weight: normal}
+        - {term: "PrintSpoofer", weight: normal}
+        - {term: "SeDebugPrivilege", weight: normal}
+        - {term: "SeBackupPrivilege", weight: normal}
+        - {term: "unquoted service path", weight: normal}
+        # --- expanded ---
+        - {term: "ADCS", weight: high}
+        - {term: "AD CS abuse", weight: high}
+        - {term: "ESC1", weight: high}
+        - {term: "ESC8", weight: high}
+        - {term: "ESC9", weight: high}
+        - {term: "ESC13", weight: high}
+        - {term: "ESC15", weight: high}
+        - {term: "ESC16", weight: high}
+        - {term: "shadow credentials", weight: high}
+        - {term: "resource-based constrained delegation", weight: high}
+        - {term: "RBCD", weight: high}
+        - {term: "unconstrained delegation", weight: high}
+        - {term: "constrained delegation", weight: high}
+        - {term: "golden ticket", weight: high}
+        - {term: "silver ticket", weight: high}
+        - {term: "diamond ticket", weight: high}
+        - {term: "sapphire ticket", weight: high}
+        - {term: "golden certificate", weight: high}
+        - {term: "BadSuccessor", weight: high}
+        - {term: "Certighost", weight: high}
+        - {term: "noPac", weight: high}
+        - {term: "Zerologon", weight: high}
+        - {term: "kernel LPE", weight: high}
+        - {term: "container escape", weight: high}
+        - {term: "sandbox escape", weight: high}
+        - {term: "AlwaysInstallElevated", weight: normal}
+        - {term: "DLL search order hijacking", weight: normal}
+        - {term: "weak service permissions", weight: normal}
+        - {term: "SeLoadDriverPrivilege", weight: normal}
+        - {term: "SeTakeOwnershipPrivilege", weight: normal}
+        - {term: "named pipe impersonation", weight: normal}
+        - {term: "COM elevation", weight: normal}
+        - {term: "Kerberos delegation", weight: normal}
+        - {term: "DnsAdmins", weight: normal}
+        - {term: "GPO abuse", weight: normal}
+        - {term: "ACL abuse", weight: normal}
+        - {term: "sudo exploit", weight: normal}
+        - {term: "SUID abuse", weight: normal}
+        - {term: "Linux capabilities abuse", weight: normal}
+        - {term: "PrivescCheck", weight: normal}
+        - {term: "winPEAS", weight: normal}
+        - {term: "linPEAS", weight: normal}
+        - {term: "Certipy", weight: normal}
+        - {term: "Rubeus", weight: normal}
+        - {term: "pyWhisker", weight: normal}
+        - {term: "KrbRelay", weight: normal}
+        - {term: "KrbRelayUp", weight: normal}
+        - {term: "EfsPotato", weight: normal}
+        - {term: "PrintNotifyPotato", weight: normal}
+    redteam:
+      keywords:
+        - {term: "red team", weight: normal}
+        - {term: "red teaming", weight: normal}
+        - {term: "adversary emulation", weight: normal}
+        - {term: "tradecraft", weight: normal}
+        - {term: "OPSEC", weight: normal}
+        - {term: "initial access", weight: normal}
+        - {term: "lateral movement", weight: normal}
+        - {term: "credential access", weight: normal}
+        - {term: "post-exploitation", weight: normal}
+        - {term: "red team operations", weight: normal}
+        - {term: "active directory", weight: normal}
+        - {term: "pass-the-hash", weight: normal}
+        - {term: "pass the hash", weight: normal}
+        - {term: "credential dumping", weight: normal}
+        - {term: "lsass", weight: normal}
+        - {term: "mimikatz", weight: normal}
+        - {term: "ntds.dit", weight: normal}
+        - {term: "phishing", weight: normal}
+        # --- expanded ---
+        - {term: "NTLM relay", weight: high}
+        - {term: "Kerberos relay", weight: high}
+        - {term: "authentication coercion", weight: high}
+        - {term: "PetitPotam", weight: high}
+        - {term: "Coercer", weight: high}
+        - {term: "DFSCoerce", weight: high}
+        - {term: "PrinterBug", weight: high}
+        - {term: "adversary-in-the-middle", weight: high}
+        - {term: "device code phishing", weight: high}
+        - {term: "AiTM phishing", weight: high}
+        - {term: "token theft", weight: high}
+        - {term: "Primary Refresh Token", weight: high}
+        - {term: "Entra ID attack", weight: high}
+        - {term: "ClickFix", weight: high}
+        - {term: "DPAPI abuse", weight: high}
+        - {term: "SCCM abuse", weight: high}
+        - {term: "SCCM attack", weight: high}
+        - {term: "Misconfiguration Manager", weight: high}
+        - {term: "BloodHound", weight: normal}
+        - {term: "SharpHound", weight: normal}
+        - {term: "BloodHound collector", weight: normal}
+        - {term: "Impacket", weight: normal}
+        - {term: "NetExec", weight: normal}
+        - {term: "CrackMapExec", weight: normal}
+        - {term: "Responder poisoning", weight: normal}
+        - {term: "ntlmrelayx", weight: normal}
+        - {term: "secretsdump", weight: normal}
+        - {term: "Evil-WinRM", weight: normal}
+        - {term: "PowerView", weight: normal}
+        - {term: "PowerSploit", weight: normal}
+        - {term: "SharpCollection", weight: normal}
+        - {term: "GhostPack", weight: normal}
+        - {term: "SharpDPAPI", weight: normal}
+        - {term: "DonPAPI", weight: normal}
+        - {term: "nanodump", weight: normal}
+        - {term: "LSASS dumping", weight: normal}
+        - {term: "SAM dump", weight: normal}
+        - {term: "overpass-the-hash", weight: normal}
+        - {term: "pass-the-ticket", weight: normal}
+        - {term: "pass-the-certificate", weight: normal}
+        - {term: "DCOM lateral movement", weight: normal}
+        - {term: "WMI lateral movement", weight: normal}
+        - {term: "HTML smuggling", weight: normal}
+        - {term: "MFA bypass", weight: normal}
+        - {term: "OAuth phishing", weight: normal}
+        - {term: "illicit consent grant", weight: normal}
+        - {term: "Evilginx", weight: normal}
+        - {term: "GoPhish", weight: normal}
+        - {term: "ROADtools", weight: normal}
+        - {term: "AADInternals", weight: normal}
+        - {term: "GraphRunner", weight: normal}
+        - {term: "AzureHound", weight: normal}
+        - {term: "TokenTactics", weight: normal}
+        - {term: "Pacu", weight: normal}
+        - {term: "AWS privilege escalation", weight: normal}
+        - {term: "IMDS abuse", weight: normal}
+        - {term: "Kubernetes escape", weight: normal}
+        - {term: "CI/CD attack", weight: normal}
+        - {term: "GitHub Actions abuse", weight: normal}
+        - {term: "supply chain attack", weight: normal}
+        - {term: "physical red team", weight: normal}
+        - {term: "assumed breach", weight: normal}
+        - {term: "purple knight bypass", weight: normal}
+        - {term: "WSUS attack", weight: normal}
+        - {term: "MSSQL abuse", weight: normal}
+        - {term: "domain trust abuse", weight: normal}
+        - {term: "forest trust", weight: normal}
+        - {term: "DPAPI-NG", weight: normal}
+        - {term: "gMSA abuse", weight: normal}
+        - {term: "LAPS abuse", weight: normal}
+    exploitdev:
+      keywords:
+        - {term: "exploit development", weight: high}
+        - {term: "shellcoding", weight: high}
+        - {term: "heap exploitation", weight: high}
+        - {term: "0day", weight: high}
+        - {term: "zero-day", weight: high}
+        - {term: "PoC", weight: normal}
+        - {term: "vulnerability research", weight: normal}
+        - {term: "stack overflow", weight: normal}
+        - {term: "use-after-free", weight: normal}
+        - {term: "heap overflow", weight: normal}
+        - {term: "buffer overflow", weight: normal}
+        - {term: "exploit chain", weight: normal}
+        - {term: "patch diffing", weight: normal}
+
+        # --- expanded ---
+        - {term: "remote code execution exploit", weight: high}
+        - {term: "pre-auth RCE", weight: high}
+        - {term: "unauthenticated RCE", weight: high}
+        - {term: "auth bypass exploit", weight: high}
+        - {term: "in-the-wild exploitation", weight: high}
+        - {term: "actively exploited", weight: high}
+        - {term: "kernel exploit", weight: high}
+        - {term: "browser exploit", weight: high}
+        - {term: "V8 type confusion", weight: high}
+        - {term: "JIT bug", weight: high}
+        - {term: "ROP chain", weight: high}
+        - {term: "arbitrary read write", weight: high}
+        - {term: "pool overflow", weight: high}
+        - {term: "Pwn2Own", weight: high}
+        - {term: "type confusion", weight: normal}
+        - {term: "race condition exploit", weight: normal}
+        - {term: "TOCTOU", weight: normal}
+        - {term: "double free", weight: normal}
+        - {term: "out-of-bounds write", weight: normal}
+        - {term: "integer overflow", weight: normal}
+        - {term: "deserialization gadget", weight: normal}
+        - {term: "ysoserial", weight: normal}
+        - {term: "SSRF chain", weight: normal}
+        - {term: "sandbox escape chain", weight: normal}
+        - {term: "KASLR bypass", weight: normal}
+        - {term: "SMEP bypass", weight: normal}
+        - {term: "CFG bypass", weight: normal}
+        - {term: "CET bypass", weight: normal}
+        - {term: "shadow stack bypass", weight: normal}
+        - {term: "heap spray", weight: normal}
+        - {term: "heap grooming", weight: normal}
+        - {term: "format string exploit", weight: normal}
+        - {term: "fuzzing harness", weight: normal}
+        - {term: "AFL++", weight: normal}
+        - {term: "libFuzzer", weight: normal}
+        - {term: "variant analysis", weight: normal}
+        - {term: "root cause analysis", weight: normal}
+        - {term: "N-day", weight: normal}
+        - {term: "1-day exploit", weight: normal}
+        - {term: "weaponized exploit", weight: normal}
+        - {term: "pwntools", weight: normal}
+        - {term: "ROPgadget", weight: normal}
+        - {term: "Windows kernel exploitation", weight: normal}
+        - {term: "Linux kernel exploitation", weight: normal}
+# -----------------------------------------------------------------------------
+# NOISE EXCLUDER (filters/noise_excluder) — hard rules from the spec
+# -----------------------------------------------------------------------------
+exclusion:
+  # Rule 1: title/description contains low-signal terms
+  low_signal_terms:
+    - "beginner"
+    - "beginners"
+    - "tutorial"
+    - "tutorials"
+    - "introduction"
+    - "101"
+    - "course"
+    - "training"
+    - "learn"
+    - "learning"
+    - "how to start"
+    - "getting started"
+    # guides / notes / personal-site repos / study material are low-signal noise
+    - "guide"
+    - "guides"
+    - "walkthrough"
+    - "walk-through"
+    - "writeup"
+    - "write-up"
+    - "write up"
+    - "writeups"
+    - "notes"
+    - "cheatsheet"
+    - "cheat sheet"
+    - "roadmap"
+    - "portfolio"
+    - "personal blog"
+    - "personal website"
+    - "personal site"
+    - "github profile"
+    - "static site"
+    - "static company site"
+    - "homepage"
+    - "resume"
+    - "handbook"
+    - "practice"
+    - "prep"
+    - "interview"
+    - "exercise"
+    - "exercises"
+    - "lab"
+    - "workshop"
+    - "educational"
+    - "education"
+    - "for educational purposes"
+    - "internship"
+    - "bootcamp"
+    - "pentest report"
+    - "vapt report"
+    - "engagement report"
+    - "canonical account"
+    - "study"
+    - "studies"
+    - "my journey"
+    - "learning path"
+    - "step by step"
+  # Defensive / blue-team / out-of-scope content — not what this feed is for,
+  # even when it name-drops offensive keywords (detections, SOC labs, LLM prompts).
+  off_topic_terms:
+    - "wazuh"
+    - "siem"
+    - "soc analyst"
+    - "soc automation"
+    - "detection engineering"
+    - "detection lab"
+    - "detection rule"
+    - "detection rules"
+    - "detection tester"
+    - "sigma rule"
+    - "sigma rules"
+    - "threat hunting"
+    - "dfir"
+    - "incident response"
+    - "digital forensics"
+    - "blue team"
+    - "purple team"
+    - "prompt injection"
+    - "jailbreak llm"
+    - "llm security"
+    - "roblox"
+  # benign phrases stripped before low-signal matching (avoid "of course" false hits)
+  allow_phrases:
+    - "of course"
+    - "course of action"
+    - "in the course of"
+    - "training data"
+    - "machine learning"
+    - "deep learning"
+    - "reinforcement learning"
+
+  # Rule 2: pure awesome-list
+  awesome_list:
+    title_term: "awesome"
+    list_markers: ["curated list", "curated collection", "awesome list", "awesome-list",
+                   "collection of resources", "list of resources", "collection of tools",
+                   "list of tools", "collection of links", "useful resources", "resources list"]
+
+  # Rule 3: GitHub repo with stars < N AND pushed more than D days ago
+  repo_min_stars: 10
+  repo_stale_days: 30
+
+  # Rule 4: pure CTF writeup, UNLESS it demonstrates a novel technique
+  ctf_terms: ["ctf", "capture the flag", "hackthebox", "hack the box", "tryhackme", "try hack me",
+              "vulnserver", "pwncollege", "pwn.college", "picoctf", "overthewire", "root me",
+              "oscp", "osed", "pwnable", "crackmes"]
+  ctf_novel_terms: ["novel", "new technique", "new vulnerability", "0day", "zero-day",
+                    "previously undisclosed", "unpatched", "not been patched", "cve-"]
+
+  # Rule 5: vendor marketing (no PoC, no technical detail, no code link)
+  marketing_terms: ["webinar", "register now", "book a demo", "request a demo", "demo request",
+                    "product launch", "general availability", "pricing", "case study", "white paper",
+                    "solution brief", "join our", "watch the video", "read the report", "industry report",
+                    "buyer's guide", "top 10", "best practices", "sponsored", "partner content",
+                    "free trial", "schedule a demo", "download the guide", "e-book", "ebook",
+                    "state of the threat", "threat report", "what is", "why you need", "how to choose"]
+  # Strong marketing signals: excluded unless the item carries a code/PoC link
+  strong_marketing_terms: ["webinar", "register now", "book a demo", "request a demo", "schedule a demo",
+                           "sponsored", "partner content", "free trial", "download the guide", "pricing",
+                           "case study", "white paper", "solution brief", "product launch",
+                           "general availability", "buyer's guide", "join our team", "we are hiring"]
+  technical_markers: ["poc", "proof of concept", "cve-", "github.com", "exploit", "shellcode", "syscall",
+                      "source code", "technical analysis", "root cause", "reverse engineering", "vulnerability",
+                      "payload", "command injection", "buffer overflow", "use-after-free", "code execution",
+                      "patch diff", "binary", "disassembly", "ioc", "bypass", "kernel", "memory corruption",
+                      "privilege escalation", "red team", "malware", "injection", "hooking", "credential"]
+
+  # Rule 6: non-English content (unless it contains a code PoC link)
+  non_english:
+    non_latin_min_chars: 8
+    non_latin_ratio: 0.15
+    stopword_min_hits: 2
+    stopword_ratio: 0.06
+    stopwords:
+      es: ["el", "la", "los", "las", "de", "del", "que", "y", "en", "un", "una", "para", "con", "por", "se", "su", "sus", "como", "pero", "más", "este", "esta"]
+      pt: ["os", "as", "de", "do", "da", "dos", "das", "que", "e", "em", "um", "uma", "para", "com", "por", "não", "se", "seu", "sua", "como", "mais", "este", "esta"]
+      fr: ["le", "la", "les", "de", "des", "du", "un", "une", "et", "en", "pour", "avec", "dans", "sur", "pas", "ce", "cette", "qui", "que", "au", "aux", "est", "sont"]
+      de: ["der", "die", "das", "und", "ist", "nicht", "mit", "von", "den", "dem", "des", "ein", "eine", "einen", "auf", "für", "sich", "auch", "werden", "wird", "bei", "aus", "als", "wie"]
+      it: ["il", "lo", "la", "gli", "le", "di", "del", "della", "che", "e", "un", "una", "per", "con", "non", "sono", "come", "più", "questo", "questa"]
+      nl: ["de", "het", "een", "en", "van", "dat", "die", "niet", "met", "voor", "zijn", "op", "te", "aan", "om", "ook", "als", "maar", "bij", "uit"]
+      id: ["yang", "dan", "di", "ini", "itu", "dengan", "untuk", "dari", "tidak", "akan", "pada", "dalam", "adalah", "sebagai", "oleh", "karena", "bisa", "atau"]
+      tr: ["ve", "bir", "bu", "için", "ile", "olarak", "çok", "daha", "gibi", "ancak", "de", "da", "ne", "var", "yok", "olan", "ise", "kadar"]
+      ru: ["и", "в", "не", "на", "что", "с", "по", "это", "как", "для", "из", "к", "у", "о", "за", "от", "до", "так", "же", "при"]
+
+# -----------------------------------------------------------------------------
+# SCORING (applied inside filters/keyword_matrix)
+# -----------------------------------------------------------------------------
+scoring:
+  high_weight: 2
+  normal_weight: 1
+  low_weight: -2
+  keyword_cap: 10                # cap summed keyword contribution
+  low_weight_terms: ["tutorial", "beginner", "introduction"]
+  stars_over_50: 2
+  stars_over_200: 4              # tiered: >200 gives +4 instead of +2
+  fresh_48h: 2
+  code_link: 1
+  threshold: 4                   # above -> highlighted, below -> dimmed/collapsed
+                                 # (fresh single-keyword repo = 1 + 2 = 3 -> dimmed)
+
+# -----------------------------------------------------------------------------
+# URL VALIDATION (pipeline stage, after filters)
+# -----------------------------------------------------------------------------
+validation:
+  enabled: true
+  timeout_seconds: 5
+  workers: 12
+  fallback_get: true             # retry with GET when HEAD is 403/405/406/400/501/429
+  accepted_status: [200]
+
+# -----------------------------------------------------------------------------
+# TOPIC TAGGER (filters/topic_tagger) — controlled vocabulary from vocab.yaml
+# -----------------------------------------------------------------------------
+topic_tagger:
+  category_topics:
+    maldev: ["maldev"]
+    evasion: ["evasion"]
+    c2: ["c2"]
+    privesc: ["privesc"]
+    redteam: ["redteam"]
+    exploitdev: ["exploitdev"]
+  fallback_topic: "redteam"
+  tag_rules:
+    - tag: amsi
+      terms: ["amsi", "amsi bypass", "amsiscanbuffer", "amsi.dll", "amsi patch", "amsi bypass"]
+    - tag: etw
+      terms: ["etw", "etw patching", "etw bypass", "etw evasion", "etwti", "etw provider"]
+    - tag: syscalls
+      terms: ["syscall", "direct syscall", "indirect syscall", "syscalls", "ntapi", "ntdll", "hells gate", "halos gate", "syswhispers"]
+    - tag: shellcode
+      terms: ["shellcode", "shellcode loader", "shellcoding", "reflective loader", "reflective loading", "stager", "pic shellcode"]
+    - tag: injection
+      terms: ["process injection", "dll injection", "pe injection", "process hollowing", "module stomping", "virtualallocex", "createremotethread", "ntcreatethreadex", "thread execution hijacking", "atom bombing"]
+    - tag: edr-bypass
+      terms: ["edr evasion", "edr bypass", "av bypass", "av evasion", "defender bypass", "unhooking", "userland hooking", "sandbox evasion", "amsi bypass", "etw patching", "etw bypass", "sleep obfuscation", "call stack spoofing"]
+    - tag: ad-attack
+      terms: ["kerberoasting", "as-rep", "dcsync", "active directory", "domain privilege escalation", "kerberos", "ldap", "bloodhound", "adcs", "certipy"]
+    - tag: persistence
+      terms: ["persistence", "scheduled task", "registry run key", "startup folder", "service creation", "bootkit", "rootkit"]
+    - tag: lateral-movement
+      terms: ["lateral movement", "psexec", "wmiexec", "smbexec", "pass-the-hash", "pass the hash", "evil-winrm", "winrm", "remote service creation"]
+    - tag: credential-access
+      terms: ["credential access", "credential dumping", "lsass", "mimikatz", "ntds.dit", "ntds", "sam dump", "token impersonation", "seimpersonate", "kerberoasting", "dcsync", "as-rep"]
+    - tag: initial-access
+      terms: ["initial access", "phishing", "macro", "html smuggling", "drive-by", "lnk", "shortcut file", "container escape"]
+    - tag: opsec
+      terms: ["opsec", "operational security", "tradecraft", "adversary emulation"]

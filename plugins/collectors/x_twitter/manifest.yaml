@@ -1,0 +1,10 @@
+name: x_twitter
+type: collector
+version: 1.0.0
+description: X/Twitter researcher timeline collector (API v2 / RSSHub / syndication; disable-able)
+entry: plugin.py
+class: XTwitterCollector
+source: X
+label: X / Twitter
+config_section: x
+enabled: false

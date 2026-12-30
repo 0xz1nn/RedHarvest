@@ -1,0 +1,10 @@
+name: github_search
+type: collector
+version: 1.0.0
+description: GitHub repository search (Layer 2) + seed repo reference mining (Layer 1)
+entry: plugin.py
+class: GitHubSearchCollector
+source: GITHUB
+label: GitHub
+config_section: github
+enabled: true

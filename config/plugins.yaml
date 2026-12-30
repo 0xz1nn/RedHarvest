@@ -1,0 +1,84 @@
+# =============================================================================
+# Neti — plugin activation & per-plugin config
+# =============================================================================
+# Plugins are discovered from plugins/<type>/<name>/{manifest.yaml,plugin.py}.
+# This file enables/disables them and passes per-plugin overrides.
+# Base config for collectors comes from sources.yaml; for filters from
+# filters.yaml. "config:" entries here are deep-merged on top of that base.
+# A discovered plugin missing from this file is enabled by default
+# (manifest enabled: true) with empty config.
+
+plugins:
+  collectors/github_search:
+    enabled: true
+    config: {}
+    #  token: "ghp_..."          # overrides sources.yaml github.token
+    #  max_pages_per_query: 2
+
+  collectors/rss_feed:
+    enabled: true
+    config: {}
+    #  max_entries_per_feed: 50
+
+  collectors/web_index:
+    enabled: true
+    config: {}
+    #  max_candidates_per_run: 6
+    #  seeds: []                     # additional seed pages for this plugin only
+
+  collectors/x_twitter:
+    # Disabled by default: X scraping is not a hard dependency and requires
+    # either an X API v2 bearer token or an RSSHub instance. Enable and set
+    # X_BEARER_TOKEN / X_RSSHUB_BASE in the environment (or in sources.yaml).
+    # Disabling this leaves GitHub + RSS + CVE fully functional.
+    enabled: false
+    config: {}
+
+  collectors/cve_feed:
+    enabled: true
+    config: {}
+
+  collectors/ai_search:
+    # Web-search discovery via the configured provider (LangSearch default;
+    # Tavily / Brave / Serper / Exa / generic JSON also supported). Without
+    # search credentials it skips quietly and keyword collectors keep working.
+    enabled: true
+    config: {}
+
+  filters/ai_triage:
+    # LLM triage runs before keyword_matrix (order 5). Without LLM credentials
+    # it passes everything through; keyword filters remain the fallback.
+    enabled: true
+    config:
+      enabled: true
+      max_items_per_run: 24      # LLM-evaluated candidates per sweep (AI-discovered first, then newest)
+      batch_size: 4
+      max_calls_per_run: 8       # hard cap on LLM requests per sweep
+      cache_days: 14             # per-URL verdict cache (data/cache/ai_triage_cache.json)
+      drop_rejected: true        # honor keep=false verdicts
+      include_descriptions: true
+
+  filters/keyword_matrix:
+    enabled: true
+    config: {}
+
+  filters/noise_excluder:
+    enabled: true
+    config: {}
+
+  filters/topic_tagger:
+    enabled: true
+    config: {}
+
+  themes/advaita:
+    enabled: true
+    config: {}
+
+  themes/rudra:
+    enabled: true
+    config: {}
+
+  outputs/json_export:
+    enabled: true
+    config:
+      path: "data/exports"

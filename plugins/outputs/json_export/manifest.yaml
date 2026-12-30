@@ -1,0 +1,7 @@
+name: json_export
+type: output
+version: 1.0.0
+description: Write the latest run report and kept items to data/exports as JSON
+entry: plugin.py
+class: JSONExportOutput
+enabled: true

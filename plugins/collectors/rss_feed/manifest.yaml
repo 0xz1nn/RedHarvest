@@ -1,0 +1,10 @@
+name: rss_feed
+type: collector
+version: 1.0.0
+description: Security blog RSS/Atom collector with feed auto-discovery and reference expansion
+entry: plugin.py
+class: RSSFeedCollector
+source: BLOG
+label: Security blogs (RSS)
+config_section: rss
+enabled: true

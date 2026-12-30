@@ -1,0 +1,9 @@
+name: noise_excluder
+type: filter
+version: 1.0.0
+description: Hard exclusion rules — tutorials, awesome-lists, stale repos, CTF writeups, marketing, non-English
+entry: plugin.py
+class: NoiseExcluderFilter
+config_section: exclusion
+order: 20
+enabled: true

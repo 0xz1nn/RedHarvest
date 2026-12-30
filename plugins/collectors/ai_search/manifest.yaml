@@ -1,0 +1,10 @@
+name: ai_search
+type: collector
+version: 1.0.0
+description: AI-assisted discovery through provider-agnostic web search (LangSearch, Tavily, Brave, Serper, Exa, generic JSON) with daily LLM query planning, source-watch brand queries and listing-page expansion
+entry: plugin.py
+class: AISearchCollector
+source: BLOG
+label: AI search discovery
+config_section: ai_discovery
+enabled: true

@@ -1,0 +1,20 @@
+[Unit]
+Description=Neti collection sweep (oneshot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=neti
+Group=neti
+WorkingDirectory=/opt/neti
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/neti.env
+ExecStart=/opt/neti/.venv/bin/python /opt/neti/scripts/collect.py --quiet
+Nice=10
+TimeoutStartSec=900
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/opt/neti/data

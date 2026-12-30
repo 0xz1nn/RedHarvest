@@ -1,0 +1,10 @@
+name: web_index
+type: collector
+version: 1.0.0
+description: Feedless blog / researcher page crawler (index pages, sitemaps, metadata extraction)
+entry: plugin.py
+class: WebIndexCollector
+source: BLOG
+label: Researcher pages (web index)
+config_section: web_index
+enabled: true

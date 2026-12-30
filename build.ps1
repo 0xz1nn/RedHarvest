@@ -1,0 +1,32 @@
+# Neti - build a single-file Windows executable: dist\Neti.exe
+#   .\build.ps1          create/refresh .venv, install deps + PyInstaller, build
+#   .\build.ps1 -Clean   wipe build/ and dist/ first
+param([switch]$Clean)
+
+$ErrorActionPreference = "Stop"
+Set-Location -Path $PSScriptRoot
+$env:PYTHONUTF8 = "1"
+
+$venvPy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if (-not (Test-Path $venvPy)) {
+  Write-Host "[neti] creating virtualenv in .venv"
+  python -m venv .venv
+  if ($LASTEXITCODE -ne 0) { throw "python -m venv failed (need Python 3.10+ on PATH)" }
+}
+
+& $venvPy -m pip install --quiet --disable-pip-version-check -r requirements.txt -r requirements-build.txt
+if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+
+if ($Clean) {
+  Remove-Item build, dist -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host "[neti] building dist\Neti.exe (PyInstaller one-file)"
+& $venvPy -m PyInstaller neti.spec --noconfirm --clean
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed" }
+
+$exe = Join-Path $PSScriptRoot "dist\Neti.exe"
+if (-not (Test-Path $exe)) { throw "build finished but $exe is missing" }
+$mb = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+Write-Host "[neti] built $exe ($mb MB)"
+Write-Host "[neti] smoke test: python scripts\exe_smoke_test.py dist\Neti.exe"

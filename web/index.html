@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>Neti</title>
+  <link id="favicon-ico" rel="icon" href="/static/favicon-hacker.ico" sizes="any">
+  <link id="favicon-png" rel="icon" type="image/png" sizes="32x32" href="/static/favicon-hacker-32.png">
+  <link id="apple-touch-icon" rel="apple-touch-icon" href="/static/apple-touch-icon-hacker.png">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script>
+    // Launch-scoped banner gate, set before first paint so the app never
+    // flashes. The server replaces __NETI_LAUNCH_ID__ with a fresh id per
+    // launch, so the banner shows on every app start (login auto-run too)
+    // and stays dismissed on reloads within the same running instance.
+    try {
+      if (localStorage.getItem("neti_seen") !== "__NETI_LAUNCH_ID__") {
+        document.documentElement.classList.add("first-visit-active");
+      }
+    } catch (e) { /* storage unavailable: skip the banner */ }
+  </script>
+</head>
+<body data-theme="rudra" data-motif="scanlines" data-vocab="hacker">
+
+  <div id="first-visit" class="first-visit" aria-hidden="true">
+    <p id="first-visit-text" class="first-visit-text" data-vocab="banner"></p>
+  </div>
+
+  <div class="motif" aria-hidden="true">
+    <svg class="motif-svg" viewBox="0 0 800 800" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="400" cy="400" r="370" stroke="currentColor" stroke-width="1"/>
+      <circle cx="400" cy="400" r="300" stroke="currentColor" stroke-width="1" stroke-dasharray="2 7"/>
+      <circle cx="400" cy="400" r="230" stroke="currentColor" stroke-width="1"/>
+      <circle cx="400" cy="400" r="160" stroke="currentColor" stroke-width="1" stroke-dasharray="1 5"/>
+      <circle cx="400" cy="400" r="92" stroke="currentColor" stroke-width="1"/>
+      <circle cx="400" cy="400" r="22" fill="currentColor"/>
+      <line x1="400" y1="10" x2="400" y2="790" stroke="currentColor" stroke-width="0.6"/>
+      <line x1="30" y1="400" x2="770" y2="400" stroke="currentColor" stroke-width="0.6"/>
+    </svg>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-sigil" src="/static/icon-hacker-64.png" alt="" width="42" height="42">
+        <div class="brand-text">
+          <h1 class="brand-title" data-vocab="title"></h1>
+          <span class="brand-sub label" data-vocab="subtitle"></span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="mode-switch" role="group">
+          <span class="label mode-label" data-vocab="theme"></span>
+          <button type="button" class="mode-btn" data-mode="vedanta" data-vocab="mode_vedanta"></button>
+          <button type="button" class="mode-btn" data-mode="hacker" data-vocab="mode_hacker"></button>
+        </div>
+        <div class="last-refresh">
+          <span class="label" data-vocab="last_refresh"></span>
+          <span id="last-refresh-time" class="mono">—</span>
+        </div>
+        <button type="button" id="settings-btn" class="btn-settings" data-vocab-title="settings" data-vocab-aria="settings">
+          <svg class="sigil" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span id="settings-alert-dot" class="alert-dot" hidden></span>
+        </button>
+        <button type="button" id="refresh-btn" class="btn-refresh">
+          <svg class="sigil" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="44 16"/>
+            <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.2"/>
+            <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
+          </svg>
+          <span id="refresh-label" data-vocab="refresh"></span>
+        </button>
+      </div>
+    </header>
+
+    <section class="stats-strip" id="stats-strip" aria-live="polite">
+      <div class="stat">
+        <span class="stat-label label" data-vocab="total"></span>
+        <span class="stat-value" id="stat-total">—</span>
+        <span class="stat-sub" id="stat-total-sub"></span>
+      </div>
+      <div class="stat">
+        <span class="stat-label label" data-vocab="fresh_today"></span>
+        <span class="stat-value" id="stat-fresh">—</span>
+        <span class="stat-sub" id="stat-fresh-sub"></span>
+      </div>
+      <div class="stat">
+        <span class="stat-label label" data-vocab="noise_ratio"></span>
+        <span class="stat-value" id="stat-noise">—</span>
+        <span class="stat-sub" id="stat-noise-sub"></span>
+      </div>
+      <div class="stat stat-sources">
+        <span class="stat-label label" data-vocab="health"></span>
+        <div id="source-health" class="source-health"></div>
+      </div>
+    </section>
+
+    <section class="filter-bar" id="filter-bar">
+      <div class="filter-group">
+        <span class="label" data-vocab="source"></span>
+        <div id="source-toggles" class="chip-row"></div>
+      </div>
+      <div class="filter-group filter-topics">
+        <span class="label" data-vocab="topics"></span>
+        <div id="topic-chips" class="chip-row"></div>
+      </div>
+      <div class="filter-group">
+        <span class="label" data-vocab="date_range"></span>
+        <div id="range-toggles" class="chip-row"></div>
+      </div>
+      <div class="filter-group filter-search">
+        <label class="label" for="search-input" data-vocab="search"></label>
+        <input id="search-input" type="search" data-vocab-placeholder="search_placeholder" autocomplete="off" spellcheck="false">
+      </div>
+    </section>
+
+    <div id="ai-alerts" class="ai-alerts" aria-live="polite"></div>
+    <div id="source-banners" class="source-banners"></div>
+
+    <main class="layout">
+      <aside class="watch-panel" id="watch-panel">
+        <div class="panel-head">
+          <h2 data-vocab="watchlist"></h2>
+          <span id="watch-count" class="count mono"></span>
+        </div>
+        <form id="watch-form" class="watch-form" autocomplete="off">
+          <input id="watch-input" type="text" data-vocab-placeholder="watchlist_placeholder" aria-label="watchlist">
+          <button type="submit" class="btn" data-vocab="watchlist_add"></button>
+        </form>
+        <ul id="watch-list" class="watch-list"></ul>
+        <p id="watch-empty" class="watch-empty" data-vocab="watchlist_empty"></p>
+        <div class="shortcuts">
+          <span class="label" data-vocab="shortcuts"></span>
+          <div class="key-grid">
+            <span class="key-row"><kbd>R</kbd><span data-vocab="refresh"></span></span>
+            <span class="key-row"><kbd>/</kbd><span data-vocab="search"></span></span>
+            <span class="key-row"><kbd>W</kbd><span data-vocab="watchlist_add"></span></span>
+            <span class="key-row"><kbd>A</kbd><span data-vocab="archive"></span></span>
+            <span class="key-row"><kbd>V</kbd><span data-vocab="theme"></span></span>
+            <span class="key-row"><kbd>S</kbd><span data-vocab="save"></span></span>
+            <span class="key-row"><kbd>Esc</kbd><span data-vocab="close"></span></span>
+          </div>
+        </div>
+        <div class="autostart" id="autostart-box">
+          <button type="button" id="autostart-btn" class="autostart-btn" aria-pressed="false" title="">
+            <span class="autostart-dot"></span>
+            <span class="autostart-label" data-vocab="autostart"></span>
+            <span class="autostart-state" id="autostart-state"></span>
+          </button>
+          <span class="autostart-desc" data-vocab="autostart_desc"></span>
+        </div>
+      </aside>
+
+      <section class="feed-wrap">
+        <div class="feed-tabs" role="tablist">
+          <button type="button" class="feed-tab active" id="tab-feed" data-tab="feed" role="tab" aria-selected="true">
+            <span data-vocab="feed"></span>
+            <span class="tab-count mono" id="tab-feed-count"></span>
+          </button>
+          <button type="button" class="feed-tab" id="tab-saved" data-tab="saved" role="tab" aria-selected="false">
+            <span data-vocab="saved"></span>
+            <span class="tab-count mono" id="tab-saved-count"></span>
+          </button>
+        </div>
+        <div class="feed-head">
+          <h2 id="feed-heading" data-vocab="feed"></h2>
+          <span id="feed-summary" class="feed-summary"></span>
+        </div>
+        <div id="feed" class="feed"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="drawer-overlay" class="drawer-overlay"></div>
+  <aside id="drawer" class="drawer" aria-hidden="true" tabindex="-1"></aside>
+
+  <!-- AI settings: provider-agnostic LLM + web search. Keys are write-only
+       and stay local (data/ai.json or env); inputs never prefill secrets. -->
+  <div id="settings-overlay" class="settings-overlay" aria-hidden="true">
+    <section id="settings-modal" class="settings-modal" role="dialog" aria-modal="true" data-vocab-aria="settings">
+      <header class="settings-head">
+        <h2 data-vocab="settings"></h2>
+        <button type="button" id="settings-close" class="settings-close" data-vocab="close"></button>
+      </header>
+      <p class="settings-note" data-vocab="settings_note"></p>
+      <div id="settings-status" class="settings-status mono"></div>
+      <div id="settings-alerts" class="settings-alerts"></div>
+      <form id="settings-form" autocomplete="off">
+        <fieldset class="settings-section">
+          <legend data-vocab="settings_llm"></legend>
+          <div class="settings-grid">
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_provider"></span>
+              <select id="llm-provider"></select>
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_base_url"></span>
+              <input id="llm-base-url" type="text" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_model"></span>
+              <input id="llm-model" type="text" spellcheck="false" autocomplete="off" list="llm-model-list">
+              <datalist id="llm-model-list"></datalist>
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_api_key"></span>
+              <input id="llm-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+              <span class="settings-hint mono" id="llm-key-hint"></span>
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button type="button" class="btn settings-test-btn" id="llm-test-btn" data-vocab="settings_test"></button>
+            <button type="button" class="btn settings-test-btn" id="llm-models-btn" data-vocab="settings_fetch_models"></button>
+            <span class="settings-test mono" id="llm-test-result"></span>
+            <span class="settings-test mono" id="llm-models-result"></span>
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-section">
+          <legend data-vocab="settings_search"></legend>
+          <div class="settings-grid">
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_provider"></span>
+              <select id="search-provider"></select>
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_base_url"></span>
+              <input id="search-base-url" type="text" spellcheck="false" autocomplete="off">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_api_key"></span>
+              <input id="search-api-key" type="password" autocomplete="new-password" spellcheck="false" data-vocab-placeholder="settings_key_placeholder">
+              <span class="settings-hint mono" id="search-key-hint"></span>
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button type="button" class="btn settings-test-btn" id="search-test-btn" data-vocab="settings_test"></button>
+            <span class="settings-test mono" id="search-test-result"></span>
+          </div>
+        </fieldset>
+
+        <fieldset class="settings-section">
+          <legend data-vocab="settings_discovery"></legend>
+          <div class="settings-grid">
+            <label class="settings-row settings-check">
+              <span class="label" data-vocab="settings_auto_queries"></span>
+              <input id="disc-auto-queries" type="checkbox">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_plan_size"></span>
+              <input id="disc-plan-size" type="number" min="0" max="10" step="1">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_max_queries"></span>
+              <input id="disc-max-queries" type="number" min="1" max="20" step="1">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_results_per_query"></span>
+              <input id="disc-results-per-query" type="number" min="1" max="20" step="1">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_max_candidates"></span>
+              <input id="disc-max-candidates" type="number" min="1" max="100" step="1">
+            </label>
+            <label class="settings-row">
+              <span class="label" data-vocab="settings_freshness_days"></span>
+              <input id="disc-freshness-days" type="number" min="1" max="90" step="1">
+            </label>
+            <label class="settings-row settings-row-wide">
+              <span class="label" data-vocab="settings_custom_queries"></span>
+              <textarea id="disc-queries" rows="3" spellcheck="false" data-vocab-placeholder="settings_custom_queries_hint"></textarea>
+            </label>
+          </div>
+        </fieldset>
+
+        <div class="settings-foot">
+          <button type="submit" class="btn btn-primary" data-vocab="save"></button>
+          <button type="button" class="btn" id="settings-cancel" data-vocab="close"></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

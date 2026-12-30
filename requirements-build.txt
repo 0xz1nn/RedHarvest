@@ -1,0 +1,3 @@
+# Build-time only: PyInstaller + Pillow (regenerating icons)
+pyinstaller>=6.10
+pillow>=10

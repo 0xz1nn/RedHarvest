@@ -1,0 +1,9 @@
+name: keyword_matrix
+type: filter
+version: 1.0.0
+description: Offensive keyword matrix — inclusion gate, matched keywords, rule-based scoring
+entry: plugin.py
+class: KeywordMatrixFilter
+config_section: keyword_matrix
+order: 10
+enabled: true

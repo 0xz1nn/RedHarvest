@@ -1,0 +1,9 @@
+name: topic_tagger
+type: filter
+version: 1.0.0
+description: Map matched keywords and text signals to the controlled topic vocabulary
+entry: plugin.py
+class: TopicTaggerFilter
+config_section: topic_tagger
+order: 30
+enabled: true

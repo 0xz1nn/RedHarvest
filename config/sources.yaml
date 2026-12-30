@@ -1,0 +1,330 @@
+# =============================================================================
+# Neti — layered source framework
+# =============================================================================
+# LAYER 1 — CORE SEEDS (must-have, first to crawl)
+#   github.seed_repos, rss.feeds, x.accounts, cve.exploitdb
+#   Seed repos are crawled for embedded links/references, not emitted as items.
+#   Seed RSS/X accounts are crawled directly.
+#
+# LAYER 2 — AUTOMATIC DISCOVERY (scalable, bounded)
+#   github.query_templates, github.code_search
+#   rss.auto_discover          probe known/candidate domains for feeds
+#   rss.reference_expansion    extract links from articles -> candidate pool
+#   github.candidate_repos     follow repo links mined from seed READMEs
+#   cve.nvd / cve.github_advisories
+#
+# LAYER 3 — FILTERING (not crawling restriction)
+#   Defined in config/filters.yaml: keyword matrix, noise exclusions, URL check.
+#   Everything discovered in Layers 1-2 is crawled; only filtered items are shown.
+# =============================================================================
+
+app:
+  host: "127.0.0.1"
+  port: 8787
+  lookback_days: 14        # how far back collectors crawl (since = today - N days)
+  retention_days: 180      # stored items older than this are pruned after a run
+
+# -----------------------------------------------------------------------------
+# GITHUB — Layer 1 seeds + Layer 2 search discovery
+# -----------------------------------------------------------------------------
+github:
+  # Placeholder PAT. Set GITHUB_TOKEN in the environment (or paste a PAT here).
+  # Without a token GitHub allows 10 search req/min; with a PAT 30 req/min.
+  token: "${GITHUB_TOKEN}"
+  request_timeout: 20
+  wait_on_rate_limit: true       # wait for the reset window when the search quota is exhausted
+  max_rate_limit_wait: 75        # seconds; longer waits abort that query with a warning
+  per_page: 100
+  max_pages_per_query: 1         # 1 = up to 100 repos per template per run (raise if you have a PAT)
+  include_forks: false
+
+  # LAYER 1 — seed repos. READMEs are crawled for embedded references; the repos
+  # themselves are NOT emitted (most are awesome-lists and would be excluded anyway).
+  seed_repos:
+    - rootkit-io/awesome-malware-development
+    - WesleyWong420/OPSEC-Tradecraft
+    - ruleaker/awesome-edr-evasion
+    - cr-0w/maldev
+    - JoasASantos/Awesome-Red-Team-Operations
+    - byt3bl33d3r/OffensiveNim
+    - matterpreter/OffensiveCSharp
+    - vxunderground/MalwareSourceCode
+
+  seed_reference_limit_per_repo: 150   # max links mined per seed README
+
+  # LAYER 2 — search query templates. {DATE} is replaced by `since` (YYYY-MM-DD).
+  # If a query returns >1000 results the date window is split in halves.
+  query_templates:
+    - "shellcode loader pushed:>{DATE} language:c"
+    - "process injection pushed:>{DATE}"
+    - "EDR evasion pushed:>{DATE}"
+    - "direct syscalls pushed:>{DATE}"
+    - "C2 framework pushed:>{DATE}"
+    - "privilege escalation pushed:>{DATE} language:c"
+    - "malware development pushed:>{DATE}"
+    - "AMSI bypass pushed:>{DATE}"
+    - "ETW patching pushed:>{DATE}"
+    - "call stack spoofing pushed:>{DATE}"
+    - "reflective loader pushed:>{DATE}"
+    - "token impersonation pushed:>{DATE}"
+    - "credential dumping pushed:>{DATE}"
+    - "exploit development pushed:>{DATE}"
+
+  # GitHub code search requires authentication. Enable only with a PAT.
+  code_search:
+    enabled: false
+    queries:
+      - "VirtualAllocEx CreateRemoteThread"
+      - "NtCreateThreadEx syscall"
+      - "amsi.dll AmsiScanBuffer"
+
+  # Follow repo links mined from seed READMEs (bounded per run, one repo each).
+  candidate_repos:
+    enabled: true
+    max_per_run: 6
+
+# -----------------------------------------------------------------------------
+# RSS — Layer 1 feeds + Layer 2 auto-discovery / reference expansion
+# -----------------------------------------------------------------------------
+rss:
+  timeout: 15
+  max_workers: 8
+  max_entries_per_feed: 40
+  max_feeds_total: 40            # hard cap including auto-discovered feeds
+  # LAYER 1 — direct feeds
+  feeds:
+    - name: "watchTowr Labs"
+      url: "https://www.watchtowr.com/rss/"
+    - name: "Unit 42"
+      url: "https://unit42.paloaltonetworks.com/feed/"
+    - name: "Securelist"
+      url: "https://securelist.com/feed/"
+    - name: "Check Point Research"
+      url: "https://research.checkpoint.com/feed/"
+    - name: "Cisco Talos"
+      url: "https://blog.talosintelligence.com/rss/"
+    - name: "Zero Day Initiative"
+      url: "https://www.zerodayinitiative.com/rss/published/"
+    - name: "Project Zero"
+      url: "https://googleprojectzero.blogspot.com/feeds/posts/default"
+    - name: "SpecterOps"
+      url: "https://specterops.io/feed/"
+    - name: "Elastic Security Labs"
+      url: "https://www.elastic.co/security-labs/rss/feed"
+    - name: "Outflank"
+      url: "https://outflank.nl/feed/"
+    - name: "Red Canary"
+      url: "https://redcanary.com/feed/"
+    - name: "SafeBreach"
+      url: "https://www.safebreach.com/feed/"
+
+  # LAYER 2 — feed auto-discovery. For known blog domains (and sites in the
+  # candidate pool) probe common feed paths; discovered feeds are persisted in
+  # data/discovered_feeds.json and crawled on later runs.
+  auto_discover:
+    enabled: true
+    max_probes_per_run: 4
+    max_new_feeds_per_run: 3
+    probe_timeout: 4
+    cache_days: 7
+    probe_paths: ["/feed", "/rss", "/rss.xml", "/atom.xml", "/feed.xml"]
+    domains:
+      - "doublepulsar.com"
+      - "blog.scrt.ch"
+      - "www.ired.team"
+      - "ippsec.rocks"
+      - "decoder.cloud"
+      - "pentestlab.blog"
+      - "www.elastic.co"
+      - "cloud.google.com"
+      - "permiso.io"
+      - "www.varonis.com"
+      - "www.cyberark.com"
+      - "www.zoomeye.ai"
+      - "www.sentinelone.com"
+      - "www.recordedfuture.com"
+      - "www.proofpoint.com"
+      - "www.trustwave.com"
+      - "www.sans.org"
+      - "blog.exploit.in"
+      - "www.rapid7.com"
+      - "www.tenable.com"
+      - "securityintelligence.com"
+      - "www.infosecurity-magazine.com"
+      - "thehackernews.com"
+      - "www.bleepingcomputer.com"
+      - "www.darkreading.com"
+
+  # LAYER 2 — reference expansion: links found in feed entries are pooled as
+  # candidate sites (and later probed for feeds). Bounded to keep it local.
+  reference_expansion:
+    enabled: true
+    max_links_per_entry: 4
+    max_candidates_per_run: 80
+    ignore_domains: ["twitter.com", "x.com", "youtube.com", "youtu.be", "linkedin.com", "facebook.com",
+                     "discord.gg", "discord.com", "reddit.com", "medium.com", "github.com", "githubusercontent.com",
+                     "google.com", "apple.com", "amazon.com", "w3.org", "schema.org", "creativecommons.org",
+                     "archive.org", "archive.is", "feedburner.com", "doubleclick.net", "gstatic.com"]
+
+# -----------------------------------------------------------------------------
+# WEB INDEX — individual researchers / blogs that do not publish RSS
+# -----------------------------------------------------------------------------
+# Layer 1: explicit seeds. A seed may be a listing page (e.g. /tradecraft),
+# a site root, or a sitemap URL. Entries can be a plain URL string or an object:
+#   - name: "Researcher"
+#     url: "https://example.com/posts"      # listing page or site root
+#     sitemap: "https://example.com/sitemap.xml"  # optional explicit sitemap
+#     include: ["^/posts/"]                 # optional path regexes (any match)
+#     exclude: ["/print/"]                  # optional path regexes (drop match)
+#     probe_sitemap: true                   # probe robots.txt / common sitemap paths
+# Listing pages restrict discovery to their path prefix (/posts/...) unless
+# `include` is given. Article pages are parsed for OpenGraph / JSON-LD / <time>
+# metadata and follow same-site hreflang alternates to `prefer_lang`.
+#
+# Layer 2: feedless sites already in the shared candidate pool (mined from RSS
+# entries, seed repos and web-index articles) are explored through robots.txt,
+# sitemap discovery and their homepage link graph, bounded per run and cached.
+web_index:
+  enabled: true
+  timeout: 15
+  max_workers: 6
+  max_sites_per_run: 32
+  max_articles_per_site: 30
+  max_articles_per_candidate_site: 10
+  max_articles_total: 80
+  max_fetch_pages_per_run: 90
+  article_cache_days: 7          # reuse parsed article metadata for N days
+  site_cache_days: 3             # cache robots/sitemap discovery per site
+  candidate_cache_days: 14       # don't re-explore the same candidate site for N days
+  prefer_lang: "en"
+  max_child_sitemaps: 6
+  max_sitemap_urls: 400
+  sitemap_probe_timeout: 6
+  sitemap_paths: ["/sitemap.xml", "/sitemap_index.xml", "/sitemap-index.xml", "/wp-sitemap.xml", "/sitemap1.xml", "/sitemap.xml.gz"]
+  seeds:
+    - name: "EchoBlancos (tradecraft)"
+      url: "https://echoblancos.com/tradecraft"
+    - name: "EchoBlancos (research)"
+      url: "https://echoblancos.com/research"
+  # Feedless candidate sites from the shared pool (links mined elsewhere).
+  explore_candidates: true
+  max_candidates_per_run: 6
+  # Article links are added to the candidate pool for later exploration.
+  reference_expansion:
+    enabled: true
+    max_links_per_article: 4
+    max_candidates_per_run: 40
+    ignore_domains: ["twitter.com", "x.com", "youtube.com", "youtu.be", "linkedin.com", "facebook.com",
+                     "discord.gg", "discord.com", "reddit.com", "medium.com", "github.com", "githubusercontent.com",
+                     "google.com", "apple.com", "amazon.com", "w3.org", "schema.org", "creativecommons.org",
+                     "archive.org", "archive.is", "feedburner.com", "doubleclick.net", "gstatic.com"]
+
+# -----------------------------------------------------------------------------
+# X / TWITTER — researcher-focused; NOT a hard dependency
+# -----------------------------------------------------------------------------
+# Provider chain: "auto" uses bearer_token (official API v2) if present, else
+# rsshub_base if present, else the public syndication timeline (best effort).
+# The collector is disabled by default (see config/plugins.yaml): X often walls
+# scraping, and disabled X must never affect GitHub / RSS / CVE.
+x:
+  accounts:
+    - "s3cur3th1ssh1t"
+    - "MDSecLabs"
+    - "SpecterOps"
+    - "OutflankNL"
+    - "vxunderground"
+    - "executemalware"
+    - "powershellcode"
+    - "Arkbird_SOLG"
+    - "JAMESWT_MHT"
+  provider: "auto"                 # auto | api | rsshub | syndication
+  bearer_token: "${X_BEARER_TOKEN}"   # optional: X API v2 bearer token
+  rsshub_base: "${X_RSSHUB_BASE}"     # optional: e.g. https://rsshub.app
+  timeout: 15
+  request_delay_seconds: 1.2
+  max_results_per_account: 10
+  syndication_max_pages: 1
+
+# -----------------------------------------------------------------------------
+# CVE / VULNERABILITY FEEDS
+# -----------------------------------------------------------------------------
+cve:
+  # NVD 2.0 recent feed (single gzip JSON, no API key, no per-request throttling).
+  nvd:
+    enabled: true
+    recent_gz_url: "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-recent.json.gz"
+    timeout: 60
+    max_items: 6000
+    # Volume gate: NVD's recent feed holds ~5,000 CVEs, almost all routine
+    # vulnerability-management noise. Keep only entries already on CISA KEV
+    # (cisaExploitAdd) or carrying an explicit exploitation signal. Generic
+    # flaw types (use-after-free, privilege escalation, buffer overflow) are
+    # too common in NVD prose to be a useful gate. The real include/exclude
+    # decision is still made by the filter plugins.
+    require_any: ["proof of concept", "poc", "exploit code", "public exploit", "exploit public",
+                  "exploited in the wild", "in the wild", "active exploitation", "actively exploited",
+                  "weaponized", "zero-day", "0day", "shellcode", "exploit chain",
+                  "exploit available", "exploit kit"]
+  # Exploit-DB RSS
+  exploitdb:
+    enabled: true
+    url: "https://www.exploit-db.com/rss.xml"
+    timeout: 20
+  # GitHub Security Advisories (global advisory API; unauthenticated allowed, 60 req/h)
+  github_advisories:
+    enabled: true
+    url: "https://api.github.com/advisories"
+    per_page: 60
+    timeout: 20
+    token: "${GITHUB_TOKEN}"
+
+# -----------------------------------------------------------------------------
+# AI — provider-agnostic discovery (web search) + triage (OpenAI-compatible LLM)
+# -----------------------------------------------------------------------------
+# Defaults only; credentials are NEVER stored here. Resolution order:
+#   data/ai.json (Settings UI)  >  environment variables  >  this section.
+# LLM env:    NETI_LLM_API_KEY (or TOKENROUTER_API_KEY / DEEPSEEK_API_KEY / OPENAI_API_KEY),
+#             NETI_LLM_BASE_URL, NETI_LLM_MODEL
+# Search env: NETI_SEARCH_API_KEY (or LANGSEARCH_API_KEY / TAVILY_API_KEY / BRAVE_API_KEY /
+#             SERPER_API_KEY / EXA_API_KEY), NETI_SEARCH_PROVIDER, NETI_SEARCH_BASE_URL
+ai:
+  llm:
+    provider: "openai_compatible"     # any OpenAI-compatible /chat/completions endpoint
+    base_url: "https://api.tokenrouter.com/v1"
+    model: "deepseek/deepseek-v4.1-flash-1214-free"
+    timeout: 90
+    max_tokens: 2000
+    temperature: 0
+    max_retries: 4
+    retry_base_seconds: 2.5
+    allow_keyless: false
+  search:
+    provider: "langsearch"            # langsearch | tavily | brave | serper | exa | generic
+    base_url: ""                      # empty = adapter default; required for generic
+    timeout: 30
+    allow_keyless: false
+    # options:                        # adapter overrides, e.g. for generic JSON endpoints:
+    #   method: "POST"
+    #   results_path: "results"
+    #   title_field: "title"
+    #   url_field: "url"
+    #   snippet_field: "snippet"
+    #   date_field: "published_date"
+    #   freshness: "noLimit"          # langsearch: default noLimit (recency enforced locally;
+    #                                 # server-side freshness drops fresh pages lacking dates)
+
+# -----------------------------------------------------------------------------
+# AI DISCOVERY (collectors/ai_search)
+# -----------------------------------------------------------------------------
+ai_discovery:
+  enabled: true
+  auto_queries: true             # LLM drafts fresh queries once per day (needs LLM key)
+  plan_size: 5                   # queries requested from the LLM planner per day
+  max_queries_per_run: 8         # total search queries per sweep (planner + rotating bank/custom)
+  results_per_query: 10          # results requested per query
+  max_candidates: 40             # hard cap on candidates emitted per sweep
+  freshness_days: 7              # recency hint for providers + planner framing
+  max_age_days: 30               # local recency cut-off for dated results
+  infer_published_today: true    # keep undated results (flagged published_inferred)
+  # queries: []                  # custom query templates (one per line in Settings);
+  #                              # empty = built-in rotating bank (32 angles, rotates daily)

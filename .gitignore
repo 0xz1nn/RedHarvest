@@ -1,0 +1,21 @@
+# Neti — runtime state, secrets, build output
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# local secrets / launcher env
+.env
+
+# runtime data: SQLite DB, reports, exports, logs, cache
+data/
+
+# PyInstaller output
+build/
+dist/
+
+# editor / OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
