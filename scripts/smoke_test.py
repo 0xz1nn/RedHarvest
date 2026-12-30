@@ -9,6 +9,8 @@ watchlist CRUD. Run from the project root:
 """
 from __future__ import annotations
 
+import logging
+import os
 import re
 import shutil
 import sys
@@ -20,8 +22,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+# Hermetic run: point REDHARVEST_DATA_DIR at a throwaway directory *before*
+# importing the app so tests never read or mutate the user's real data/.
+_TMP_DATA = Path(tempfile.mkdtemp(prefix="redharvest-smoke-"))
+os.environ["REDHARVEST_DATA_DIR"] = str(_TMP_DATA)
+
 from fastapi.testclient import TestClient  # noqa: E402
 
+from core import db as _smoke_db  # noqa: E402
+from core.models import Item as _SmokeItem  # noqa: E402
+from core.models import now_iso as _smoke_now  # noqa: E402
 from web.server import app  # noqa: E402
 
 client = TestClient(app)
@@ -39,7 +49,97 @@ def check(name: str, cond: bool, extra: str = "") -> None:
         print(f"FAIL {name} {extra}".rstrip())
 
 
+def _seed_smoke_data() -> None:
+    """Seed deterministic items + a run report for the item/stats contracts."""
+    _smoke_db.init_db()
+    today = date.today()
+    fixtures = [
+        _SmokeItem(
+            title="Reflective loader beacon tradecraft",
+            published=today.isoformat(),
+            url="https://blog.example/research/reflective-loader-beacon",
+            source="BLOG",
+            topic_tags=["maldev", "privesc"],
+            matched_keywords=["reflective loader", "beacon"],
+            priority_score=9.5,
+            summary="Reflective loader and beacon notes for red team operators.",
+            description="Reflective loader beacon implementation details.",
+            author="Smoke Researcher",
+            read_time=6,
+        ),
+        _SmokeItem(
+            title="CVE-2026-4242 privilege escalation exploit",
+            published=(today - timedelta(days=2)).isoformat(),
+            url="https://cve.example/CVE-2026-4242",
+            source="CVE",
+            topic_tags=["privesc", "exploitdev"],
+            matched_keywords=["privilege escalation"],
+            priority_score=8.2,
+            description="Privilege escalation flaw in a local service.",
+        ),
+        _SmokeItem(
+            title="Direct syscall implementation in Rust",
+            published=(today - timedelta(days=5)).isoformat(),
+            url="https://github.com/example/syscall-tool",
+            source="GITHUB",
+            topic_tags=["maldev", "syscalls"],
+            matched_keywords=["direct syscall"],
+            priority_score=7.4,
+            summary="Syscall research repository.",
+            description="Direct syscall helpers for Windows.",
+            stars=120,
+            language="Rust",
+        ),
+        _SmokeItem(
+            title="Older kernel exploit writeup",
+            published=(today - timedelta(days=40)).isoformat(),
+            url="https://blog.example/research/older-kernel-exploit",
+            source="BLOG",
+            topic_tags=["privesc"],
+            matched_keywords=["privilege escalation"],
+            priority_score=5.8,
+            description="Archived privilege escalation research.",
+        ),
+    ]
+    _smoke_db.upsert_items(fixtures)
+    run_id = _smoke_db.create_run("manual", _smoke_now())
+    top10 = [
+        {
+            "title": it.title,
+            "url": it.url,
+            "priority_score": it.priority_score,
+            "source": it.source,
+        }
+        for it in fixtures
+    ]
+    while len(top10) < 10:
+        n = len(top10) + 1
+        top10.append({
+            "title": f"Fixture finding {n}",
+            "url": f"https://example.invalid/fixture-{n}",
+            "priority_score": 5.0,
+            "source": "BLOG",
+        })
+    report = {
+        "run_id": run_id,
+        "trigger": "manual",
+        "status": "success",
+        "collected": len(fixtures),
+        "kept": len(fixtures),
+        "top10": top10,
+    }
+    _smoke_db.finish_run(run_id, "success", _smoke_now(), 1200, report)
+
+
+def _cleanup_smoke_data() -> None:
+    try:
+        logging.shutdown()
+    finally:
+        shutil.rmtree(_TMP_DATA, ignore_errors=True)
+
+
 def main() -> int:
+    _seed_smoke_data()
     web = ROOT / "web"
     html = (web / "index.html").read_text(encoding="utf-8")
     js = (web / "app.js").read_text(encoding="utf-8")
@@ -641,15 +741,21 @@ def main() -> int:
         os.environ["REDHARVEST_DESKTOP_DIR"] = str(fake_desktop)
         check("shortcut desktop dir override", _ds.shortcut_path() == fake_desktop / "RedHarvest.lnk",
               str(_ds.shortcut_path()))
-        sc1 = _ds.ensure_default()
         lnk = fake_desktop / "RedHarvest.lnk"
-        check("shortcut created on first launch", sc1.get("created") is True and lnk.exists(), str(sc1))
-        check("shortcut marker written", _ds._read_marker() is not None and _ds._read_marker().get("path") == str(lnk))
-        sc2 = _ds.ensure_default()
-        check("shortcut creation idempotent", sc2.get("created") is False and sc2.get("already") is True)
-        lnk.unlink()
-        sc3 = _ds.ensure_default()
-        check("shortcut not respawned after user deletes it", sc3.get("created") is False and not lnk.exists())
+        if _ds.supported():
+            sc1 = _ds.ensure_default()
+            check("shortcut created on first launch", sc1.get("created") is True and lnk.exists(), str(sc1))
+            check("shortcut marker written", _ds._read_marker() is not None and _ds._read_marker().get("path") == str(lnk))
+            sc2 = _ds.ensure_default()
+            check("shortcut creation idempotent", sc2.get("created") is False and sc2.get("already") is True)
+            lnk.unlink()
+            sc3 = _ds.ensure_default()
+            check("shortcut not respawned after user deletes it", sc3.get("created") is False and not lnk.exists())
+        else:
+            sc = _ds.ensure_default()
+            check("shortcut skipped on non-Windows", sc.get("supported") is False and sc.get("created") is False
+                  and not lnk.exists(), str(sc))
+            check("shortcut marker untouched on non-Windows", _ds._read_marker() is None)
     finally:
         _cfg.DATA_DIR = old_ds_data
         if old_desktop_env is None:
@@ -1455,9 +1561,14 @@ def main() -> int:
                 os.environ[k] = v
         shutil.rmtree(_tmp_ai, ignore_errors=True)
 
+    _cleanup_smoke_data()
     print(f"\nRESULT ok={PASS} fail={FAIL}")
     return 1 if FAIL else 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        _rc = main()
+    finally:
+        _cleanup_smoke_data()
+    raise SystemExit(_rc)

@@ -10,7 +10,10 @@ param(
   [string[]]$Rest = @()
 )
 
-$ErrorActionPreference = "Stop"
+# Native tools (pip, uvicorn, collectors) write to stderr. "Continue" keeps
+# Windows PowerShell 5.1 from treating that as terminating when output is
+# redirected; exit codes are propagated explicitly below.
+$ErrorActionPreference = "Continue"
 Set-Location -Path $PSScriptRoot
 $env:PYTHONUTF8 = "1"
 

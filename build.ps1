@@ -3,7 +3,10 @@
 #   .\build.ps1 -Clean   wipe build/ and dist/ first
 param([switch]$Clean)
 
-$ErrorActionPreference = "Stop"
+# Native tools (pip, PyInstaller) log progress to stderr. "Continue" keeps
+# Windows PowerShell 5.1 from turning that into a terminating error when
+# output is redirected; each native call checks $LASTEXITCODE below.
+$ErrorActionPreference = "Continue"
 Set-Location -Path $PSScriptRoot
 $env:PYTHONUTF8 = "1"
 

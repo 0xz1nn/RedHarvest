@@ -1,0 +1,13 @@
+# Normalize line endings in the repository so shell scripts and Makefiles
+# stay LF on every platform while Windows launcher scripts keep CRLF.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.exe binary

@@ -1,9 +1,21 @@
 # -*- mode: python ; coding: utf-8 -*-
-# PyInstaller spec — builds a single-file dist/RedHarvest.exe.
+# PyInstaller spec — builds a single-file dist/RedHarvest.exe (Windows) or
+# dist/RedHarvest (Linux/macOS).
 # Build:  .\build.ps1      (or: python -m PyInstaller redharvest.spec --noconfirm --clean)
 from pathlib import Path
+import sys
 
 ROOT = Path(SPECPATH).resolve()
+
+
+def _icon_path():
+    """Return a platform-appropriate icon path, or None when unavailable."""
+    if sys.platform == "win32":
+        return str(ROOT / "assets" / "redharvest.ico")
+    if sys.platform == "darwin":
+        icns = ROOT / "assets" / "redharvest.icns"
+        return str(icns) if icns.exists() else None
+    return None
 
 
 def _data_files():
@@ -39,14 +51,18 @@ hiddenimports = [
     "uvicorn.lifespan.off",
     "anyio._backends._asyncio",
     "h11",
-    # Third-party modules imported only from plugin files (plugins are loaded
-    # from data files at runtime, so PyInstaller's static analysis misses them).
+    # Modules imported only from plugin files (plugins are loaded from data
+    # files at runtime, so PyInstaller's static analysis misses them). This
+    # includes stdlib modules like xml.etree.ElementTree that are not pulled in
+    # by the app itself and would otherwise fail plugin loading when frozen
+    # (for example web_index on Linux).
     "feedparser",
     "sgmllib3k",
     "bs4",
     "soupsieve",
     "dateutil",
     "dateutil.parser",
+    "xml.etree.ElementTree",
 ]
 
 a = Analysis(
@@ -63,12 +79,7 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    a.binaries,
-    a.datas,
-    [],
+exe_kwargs = dict(
     name="RedHarvest",
     debug=False,
     bootloader_ignore_signals=False,
@@ -76,11 +87,24 @@ exe = EXE(
     upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
-    console=False,
+    # Windowed on Windows; keep console I/O on Linux/macOS for CLI flags
+    # (--version, --collect, --no-browser) and smoke-test diagnostics.
+    console=(sys.platform != "win32"),
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "assets" / "redharvest.ico"),
+)
+_icon = _icon_path()
+if _icon:
+    exe_kwargs["icon"] = _icon
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.datas,
+    [],
+    **exe_kwargs,
 )

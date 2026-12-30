@@ -1,6 +1,6 @@
 # RedHarvest — clean project inventory
 
-This is the clean, commit-ready source tree (100 files including the prebuilt `RedHarvest.exe`).
+This is the clean, commit-ready source tree (including the prebuilt `RedHarvest.exe`).
 Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) are excluded by
 `.gitignore` and are not part of this copy.
 
@@ -17,6 +17,7 @@ Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) a
 | `requirements.txt` | Runtime dependencies (FastAPI, uvicorn, httpx, PyYAML, feedparser, bs4, dateutil, pywebview). |
 | `requirements-build.txt` | Build-time dependencies (PyInstaller, Pillow). |
 | `.env.example` | Template for all environment variables/tokens (`REDHARVEST_*`, GitHub, LLM, search, dirs). |
+| `.gitattributes` | Normalizes text line endings (LF in repo; CRLF for `.ps1`/`.bat`/`.cmd`) and marks binary assets. |
 | `.gitignore` | Excludes venv, caches, `.env`, `data/`, `build/`, `dist/`. |
 | `README.md` | Complete project manual: features, tokens, pipeline, UI, API, plugins, config, testing, build, roadmap. |
 | `FILES.md` | This inventory. |
@@ -95,8 +96,8 @@ Format: `plugins/<type>/<name>/{manifest.yaml,plugin.py}`.
 | File | Purpose |
 |---|---|
 | `collect.py` | Standalone sweep CLI for cron/systemd/Task Scheduler (`--quiet`, `--json`). |
-| `smoke_test.py` | In-process offline contract test: UI/vocab/bootstrap/banner gate, RedHarvest rebrand, item filters/search + unfiltered `scope=all`, refresh cancellation, live-search endpoint, prefs mode/register rename, collector toggles, topic keyword persistence + filter/tagger merge, filters.yaml hash, legacy DB migration, web_index metadata/expansion, watchlist/saved, autostart/shortcut/startup-sweep, full AI layer and AI endpoints. |
-| `exe_smoke_test.py` | Boots built `RedHarvest.exe` headless in a throwaway dir/port/Desktop and verifies UI/API/plugins/SQLite/prefs/collectors/topic-keywords/search/cancel/stop, saves an AI key, restarts the exe and confirms key/prefs/collector/keyword persistence, clears keys, checks `--version`, kills tree, cleans up. |
+| `smoke_test.py` | Hermetic in-process offline contract test (temporary `REDHARVEST_DATA_DIR`, seeded fixture items/report): UI/vocab/bootstrap/banner gate, RedHarvest rebrand, 5 collectors (no X), item filters/search + unfiltered `scope=all`, refresh cancellation, live-search endpoint, prefs mode/register aliases, collector toggles, topic keyword persistence + filter/tagger merge, filters.yaml hash, web_index metadata/expansion, watchlist/saved, autostart/shortcut/startup-sweep (Windows shortcut actions skipped on Linux/macOS), full AI layer and AI endpoints. |
+| `exe_smoke_test.py` | Boots a built `RedHarvest.exe` / `dist/RedHarvest` headless in a throwaway dir/port/Desktop and verifies UI/API/plugins/SQLite/prefs/collectors/topic-keywords/search/cancel/stop, saves an AI key, restarts the exe and confirms key/prefs/collector/keyword persistence, clears keys, checks `--version`, kills tree, cleans up. |
 | `make_icons.py` | Regenerates icons and favicons from `assets/` (requires Pillow); no backdrop image. |
 | `redharvest.service`, `redharvest.timer`, `redharvest-web.service`, `redharvest.cron` | systemd units + cron line (every 4 h). |
 
@@ -113,7 +114,7 @@ Format: `plugins/<type>/<name>/{manifest.yaml,plugin.py}`.
 
 | File | Purpose |
 |---|---|
-| `workflows/build-exe.yml` | CI on `windows-latest`: builds `RedHarvest.exe`, runs exe smoke test, uploads artifact, attaches to release on `v*` tags. |
+| `workflows/build-exe.yml` | CI: source smoke tests on `ubuntu-latest`; builds + smoke-tests `RedHarvest.exe` on `windows-latest` and `dist/RedHarvest` on `ubuntu-latest`; uploads both artifacts and attaches `RedHarvest.exe` to releases on `v*` tags. |
 
 ## Quick git add
 
@@ -121,5 +122,5 @@ Format: `plugins/<type>/<name>/{manifest.yaml,plugin.py}`.
 
 ```bash
 git add .
-git commit -m "RedHarvest: RedHarvest rebrand, clean research UI, search modes, stop scan, key persistence"
+git commit -m "RedHarvest: update"
 ```

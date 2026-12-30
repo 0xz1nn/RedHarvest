@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="../../actions/workflows/build-exe.yml"><img src="../../actions/workflows/build-exe.yml/badge.svg" alt="Build RedHarvest.exe"></a>
+  <a href="https://github.com/0xz1nn/RedHarvest/actions/workflows/build-exe.yml"><img src="https://github.com/0xz1nn/RedHarvest/actions/workflows/build-exe.yml/badge.svg" alt="Build RedHarvest.exe"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Platforms">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
@@ -20,6 +20,45 @@
 **RedHarvest** gathers offensive-security and security-research signal from GitHub, security blogs, feedless researcher sites, CVE feeds and AI-assisted web search. It deduplicates, filters, tags, scores and validates every candidate, stores what survives in SQLite, and serves the result through a fast single-page research UI.
 
 Everything runs locally: Python and FastAPI on the back end, vanilla HTML/CSS/JS on the front end, SQLite for storage — no Node build step, no cloud account, no telemetry. Your API keys stay on your machine, the database is a single file, and the UI works with zero configuration.
+
+---
+
+## Index
+
+- [Why RedHarvest?](#why-redharvest)
+- [Feature tour](#feature-tour)
+  - [Clean, minimal research UI](#clean-minimal-research-ui)
+  - [One search box, three modes](#one-search-box-three-modes)
+  - [Scan controls](#scan-controls)
+  - [Five pluggable collectors — toggle any of them](#five-pluggable-collectors--toggle-any-of-them)
+  - [Provider-agnostic AI layer](#provider-agnostic-ai-layer)
+  - [Built-in topic keyword management](#built-in-topic-keyword-management)
+  - [Explainable noise removal](#explainable-noise-removal)
+  - [Two personality registers](#two-personality-registers)
+  - [Watchlist and saved snapshots](#watchlist-and-saved-snapshots)
+  - [Launch banner and desktop polish](#launch-banner-and-desktop-polish)
+- [Quick start](#quick-start)
+  - [Windows (prebuilt executable)](#windows-prebuilt-executable)
+  - [From source (Windows, Linux, macOS)](#from-source-windows-linux-macos)
+- [API keys and tokens](#api-keys-and-tokens)
+- [AI discovery](#ai-discovery)
+- [How it works](#how-it-works)
+- [Interface](#interface)
+  - [Themes, registers and color mode](#themes-registers-and-color-mode)
+  - [Launch behavior](#launch-behavior)
+- [Configuration](#configuration)
+- [HTTP API](#http-api)
+- [Extending RedHarvest](#extending-redharvest)
+- [Project structure](#project-structure)
+- [Development](#development)
+  - [Runtime data](#runtime-data)
+  - [Tests](#tests)
+  - [Build](#build)
+  - [Regenerating artwork](#regenerating-artwork)
+  - [Scheduling](#scheduling)
+- [Limitations and security notes](#limitations-and-security-notes)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
 
 ---
 
@@ -177,7 +216,7 @@ See `.env.example` for a documented template of every variable, and `config/sour
 3. **Custom queries** from `ai_discovery.queries` or Settings replace the rotation when you want exact control (placeholders `{YEAR}`, `{MONTH}`, `{DATE}`, `{TODAY}`).
 4. **Rotating built-in bank** of 38 offensive-security angles fills the remaining budget.
 
-**Listing expansion** closes the search-index-lag gap. When a search hit is a listing or homepage (`/`, `/blog`, `/research`, `/tradecraft`, `/writeups`, …), RedHarvest fetches it, parses its fresh article links and emits the articles instead of the listing. If an article has a same-site `hreflang` alternate for `prefer_lang` (default `en`), the alternate is fetched and its title, description and language are used, so a Turkish default page with an `/en` alternate arrives in English with the `/en` URL. Expanded items are placed ahead of plain hits and capped by `max_candidates`. Social-network results (x.com/twitter, YouTube, LinkedIn, …) are dropped as non-research noise.
+**Listing expansion** closes the search-index-lag gap. When a search hit is a listing or homepage (`/`, `/blog`, `/research`, `/tradecraft`, `/writeups`, …), RedHarvest fetches it, parses its fresh article links and emits the articles instead of the listing. If an article has a same-site `hreflang` alternate for `prefer_lang` (default `en`), the alternate is fetched and its title, description and language are used, so a Turkish default page with an `/en` alternate arrives in English with the `/en` URL. Expanded items are placed ahead of plain hits and capped by `max_candidates`. Social-network results (YouTube, LinkedIn, Reddit, …) are dropped as non-research noise.
 
 Domains surfaced by search are added to the shared candidate pool so `web_index` and `rss_feed` can keep watching them. Discovery is bounded by `max_queries_per_run`, `results_per_query`, `max_candidates`, listing/link caps and per-URL caches; everything is configurable from **Settings → Discovery** or `config/sources.yaml → ai_discovery`.
 
@@ -381,7 +420,7 @@ Enable it in `config/plugins.yaml` (or rely on its manifest default) and add its
 │   └── outputs/             # json_export
 ├── scripts/                 # collect.py, smoke tests, icon generator, systemd/cron files
 ├── web/                     # FastAPI server, single-page UI, styles, icons
-└── .github/workflows/       # CI: build and smoke-test RedHarvest.exe, attach to releases
+└── .github/workflows/       # CI: source tests + Windows/Linux builds + release asset
 ```
 
 `FILES.md` contains a per-file inventory.
@@ -408,11 +447,12 @@ Back up `redharvest.db` (and `ai.json` if you want to keep keys) to preserve sav
 ### Tests
 
 ```bash
-python scripts/smoke_test.py                      # offline contract checks (UI, API, config, AI layer, cancel, search)
-python scripts/exe_smoke_test.py dist/RedHarvest.exe  # checks against a running built executable
+python scripts/smoke_test.py                           # offline contract checks (UI, API, config, AI layer, cancel, search)
+python scripts/exe_smoke_test.py dist/RedHarvest.exe   # built binary checks (Windows)
+python scripts/exe_smoke_test.py dist/RedHarvest       # built binary checks (Linux / macOS)
 ```
 
-The in-process suite runs offline against isolated temp data for mutating tests and covers UI assets, vocabulary parity, item filters and multi-word search, unfiltered stored search, live-search endpoint, refresh cancellation, collector toggles, custom topic keywords and their filter/tagger merge, prefs mode and legacy register mapping, legacy DB migration, web-index metadata and language alternates, watchlist/saved, autostart and desktop-shortcut behavior, the entire AI layer (settings, provider-agnostic env keys, health classification, retry/quota handling, search adapters, triage, query planner, source-watch queries, listing expansion) and the AI endpoints. The executable suite boots the binary headless in a throwaway directory, verifies the UI/API/plugins/SQLite/prefs/collectors/topic-keywords, saves an AI key, restarts the exe against the same data and confirms keys, prefs, collector toggles and topic keywords survive, clears them, and cleans up after itself.
+The in-process suite is fully offline and hermetic: it runs against a throwaway `REDHARVEST_DATA_DIR` with seeded fixture items and a fixture run report, never reading or mutating your real `data/`, and cleans up afterwards. It covers UI assets, vocabulary parity, item filters and multi-word search, unfiltered stored search, live-search endpoint, refresh cancellation, collector toggles, custom topic keywords and their filter/tagger merge, prefs mode and legacy register mapping, web-index metadata and language alternates, watchlist/saved, autostart and desktop-shortcut behavior (Windows actions are skipped on Linux/macOS), the entire AI layer (settings, provider-agnostic env keys, health classification, retry/quota handling, search adapters, triage, query planner, source-watch queries, listing expansion) and the AI endpoints. The executable suite boots the binary headless in a throwaway directory, verifies the UI/API/plugins/SQLite/prefs/collectors/topic-keywords, saves an AI key, restarts the exe against the same data and confirms keys, prefs, collector toggles and topic keywords survive, clears them, and cleans up after itself.
 
 ### Build
 
@@ -424,11 +464,16 @@ The in-process suite runs offline against isolated temp data for mutating tests 
 ```bash
 # Linux / macOS (produces dist/RedHarvest)
 ./build.sh --clean
+
+# Make shortcuts (Linux / macOS)
+make build                # runs ./build.sh
+make test                 # runs scripts/smoke_test.py
+make exe-test             # runs scripts/exe_smoke_test.py dist/RedHarvest
 ```
 
-Dependencies are split between `requirements.txt` (runtime) and `requirements-build.txt` (PyInstaller, Pillow). The spec bundles `web/`, `config/`, `plugins/`, the app icon and the required hidden imports. After rebuilding, run `scripts/exe_smoke_test.py` against the new binary and copy `dist\RedHarvest.exe` to `RedHarvest.exe` at the repository root if you ship the prebuilt copy.
+Dependencies are split between `requirements.txt` (runtime) and `requirements-build.txt` (PyInstaller, Pillow). The spec bundles `web/`, `config/`, `plugins/`, the app icon (Windows/macOS) and the hidden imports used by plugins loaded at runtime. The spec uses the `.ico` icon on Windows, `.icns` on macOS when `assets/redharvest.icns` is present, and no icon on Linux; the Windows build is windowed while Linux/macOS builds keep console output for CLI flags. After rebuilding, run `scripts/exe_smoke_test.py` against the new binary and copy `dist\RedHarvest.exe` to `RedHarvest.exe` at the repository root if you ship the prebuilt copy.
 
-The GitHub Actions workflow `.github/workflows/build-exe.yml` builds and smoke-tests `RedHarvest.exe` on `windows-latest` for pushes and pull requests, uploads it as an artifact, and attaches it to GitHub Releases for `v*` tags.
+The GitHub Actions workflow `.github/workflows/build-exe.yml` runs on pushes, pull requests and manual dispatch: it executes the source smoke suite on Linux, builds and smoke-tests `RedHarvest.exe` on `windows-latest`, builds and smoke-tests the single-file Linux binary on `ubuntu-latest`, uploads both as artifacts, and attaches `RedHarvest.exe` to GitHub Releases for `v*` tags.
 
 ### Regenerating artwork
 
@@ -454,10 +499,10 @@ The server is separate from collection, so scheduled sweeps are simple:
 
 - **Local-first, no built-in authentication.** The server binds `127.0.0.1:8787` by default. If you expose it beyond localhost, put it behind an authenticated reverse proxy.
 - **Secrets stay local.** Keys live in `data/ai.json` or the environment, are never returned by the API and are redacted from health and error messages. `.env`, `data/`, `.venv/`, `build/` and `dist/` are git-ignored.
-- **No social-media scraping.** X/Twitter is not a source; AI search drops social-network hits (x.com, twitter, YouTube, LinkedIn, Reddit, …) so discovery stays focused on repos, blogs and advisories.
+- **No social-media scraping.** AI search drops social-network hits (YouTube, LinkedIn, Reddit, …) so discovery stays focused on repos, blogs and advisories.
 - **Discovery is bounded by design.** There is no internet-wide crawling; candidates, probes, listings, LLM calls and query counts all have limits and caches. A brand-new blog that is never seeded, never indexed and never linked from anything crawled has no path in — add it to `web_index.seeds` or custom queries for guaranteed coverage.
 - **Heuristics and third parties can be wrong.** Filters can misclassify, and search providers, GitHub, NVD and feeds can rate-limit or go down. RedHarvest records warnings and degrades gracefully rather than failing the whole sweep.
-- **Windows executable is Windows-only.** Build on Linux or macOS with `build.sh` for other platforms.
+- **Prebuilt executable is platform-specific.** `RedHarvest.exe` is Windows-only; build on Linux or macOS with `build.sh` for a native single-file binary.
 - **License:** released under the [MIT License](LICENSE).
 
 ## Roadmap

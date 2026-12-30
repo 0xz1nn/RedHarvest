@@ -1,7 +1,8 @@
 name: build-exe
 
-# Builds RedHarvest.exe (single-file Windows executable) with PyInstaller.
-# - every push / PR: builds + smoke-tests the exe, uploads it as a workflow artifact
+# Builds RedHarvest (single-file executable) with PyInstaller.
+# - every push / PR: source smoke tests (Linux) + Linux single-file build + Windows exe build
+# - every push / PR: uploads RedHarvest.exe (Windows) and RedHarvest (Linux) as artifacts
 # - tag push (v*):     also attaches RedHarvest.exe to a GitHub Release
 #
 # To cut a release:   git tag v2.0.0 && git push origin v2.0.0
@@ -17,6 +18,25 @@ permissions:
   contents: write
 
 jobs:
+  source-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run source smoke tests
+        run: python scripts/smoke_test.py
+
   windows-exe:
     runs-on: windows-latest
 
@@ -32,6 +52,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Run source smoke tests
+        run: python scripts/smoke_test.py
 
       - name: Build RedHarvest.exe
         run: python -m PyInstaller redharvest.spec --noconfirm --clean
@@ -59,3 +82,27 @@ jobs:
           } else {
             gh release upload $tag dist/RedHarvest.exe --clobber
           }
+
+  linux-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Build RedHarvest (Linux single-file)
+        run: ./build.sh --clean
+
+      - name: Smoke test the executable (boot, serve, API, collect wiring)
+        run: python scripts/exe_smoke_test.py dist/RedHarvest
+
+      - name: Upload executable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RedHarvest-linux-x64
+          path: dist/RedHarvest
+          if-no-files-found: error
