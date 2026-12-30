@@ -1,5 +1,5 @@
 # =============================================================================
-# Neti — filtering, scoring, tagging, validation
+# RedHarvest — filtering, scoring, tagging, validation
 # =============================================================================
 # Layer 3 of the source framework. Collectors crawl everything; these rules
 # decide what enters the feed and how it is scored. Plugins read this file as

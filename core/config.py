@@ -24,8 +24,8 @@ else:
 
 
 def env_get(name: str, default: str | None = None) -> str | None:
-    """Read a REDHARVEST_* env var, falling back to legacy NETI_*."""
-    return os.environ.get("REDHARVEST_" + name) or os.environ.get("NETI_" + name) or default
+    """Read a REDHARVEST_* env var."""
+    return os.environ.get("REDHARVEST_" + name) or default
 
 
 CONFIG_DIR = Path(env_get("CONFIG_DIR", str(APP_DIR / "config" if (APP_DIR / "config").is_dir() else ROOT / "config")))
@@ -114,22 +114,8 @@ def app_settings() -> dict:
 
 
 def db_path() -> Path:
-    """RedHarvest DB path, migrating a legacy data/neti.db once if present."""
-    path = DATA_DIR / "redharvest.db"
-    legacy = DATA_DIR / "neti.db"
-    if not path.exists() and legacy.exists():
-        try:
-            os.replace(legacy, path)
-        except OSError:
-            return legacy
-        for suffix in ("-wal", "-shm"):
-            src = Path(str(legacy) + suffix)
-            if src.exists():
-                try:
-                    os.replace(src, Path(str(path) + suffix))
-                except OSError:
-                    pass
-    return path
+    """RedHarvest SQLite database path."""
+    return DATA_DIR / "redharvest.db"
 
 
 def logs_dir() -> Path:

@@ -152,8 +152,8 @@ def main() -> int:
     # Never touch the real Desktop in this headless smoke test.
     env["REDHARVEST_DESKTOP_DIR"] = str(tmp / "Desktop")
     # Do not leak real credentials into the smoke run.
-    for k in ("GITHUB_TOKEN", "REDHARVEST_LLM_API_KEY", "NETI_LLM_API_KEY",
-              "REDHARVEST_SEARCH_API_KEY", "NETI_SEARCH_API_KEY", "TOKENROUTER_API_KEY",
+    for k in ("GITHUB_TOKEN", "REDHARVEST_LLM_API_KEY",
+              "REDHARVEST_SEARCH_API_KEY", "TOKENROUTER_API_KEY",
               "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "LANGSEARCH_API_KEY", "TAVILY_API_KEY",
               "BRAVE_API_KEY", "BRAVE_SEARCH_API_KEY", "SERPER_API_KEY", "EXA_API_KEY"):
         env.pop(k, None)
@@ -181,7 +181,6 @@ def main() -> int:
     check("UI is RedHarvest + contribution link + no bg",
           "RedHarvest" in idx_html
           and "https://github.com/0xz1nn/RedHarvest" in idx_html
-          and "https://github.com/0xz1nn/neti" not in idx_html
           and "hacker-bg" not in idx_html)
     check("UI exposes stop scan + search modes",
           'id="stop-btn"' in idx_html

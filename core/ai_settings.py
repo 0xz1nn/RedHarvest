@@ -65,7 +65,7 @@ DEFAULT_SEARCH: dict[str, Any] = {
     "timeout": 30,
     "allow_keyless": False,
 }
-GLOBAL_LLM_ENV = ("REDHARVEST_LLM_API_KEY", "NETI_LLM_API_KEY")
+GLOBAL_LLM_ENV = ("REDHARVEST_LLM_API_KEY",)
 LLM_ENV_KEYS: dict[str, tuple[str, ...]] = {
     # openai_compatible keeps the legacy env fallbacks for existing installs.
     "openai_compatible": ("TOKENROUTER_API_KEY", "DEEPSEEK_API_KEY", "OPENAI_API_KEY"),
@@ -89,7 +89,7 @@ SEARCH_ENV_KEYS: dict[str, tuple[str, ...]] = {
     "exa": ("EXA_API_KEY",),
     "generic": (),
 }
-GLOBAL_SEARCH_ENV = ("REDHARVEST_SEARCH_API_KEY", "NETI_SEARCH_API_KEY")
+GLOBAL_SEARCH_ENV = ("REDHARVEST_SEARCH_API_KEY",)
 
 # Discovery defaults (merged with config/sources.yaml `ai_discovery`, plugin
 # overrides, and the user's saved `discovery` block in data/ai.json).
@@ -159,11 +159,11 @@ def resolve_llm(overrides: dict | None = None) -> dict:
 
     out: dict[str, Any] = {}
     out["provider"] = str(ov.get("provider") or stored.get("provider")
-                          or os.environ.get("REDHARVEST_LLM_PROVIDER") or os.environ.get("NETI_LLM_PROVIDER")
+                          or os.environ.get("REDHARVEST_LLM_PROVIDER")
                           or base.get("provider") or "openai_compatible").strip().lower()
     base_provider = str(base.get("provider") or "openai_compatible").strip().lower()
     explicit_url = str(ov.get("base_url") or stored.get("base_url")
-                       or os.environ.get("REDHARVEST_LLM_BASE_URL") or os.environ.get("NETI_LLM_BASE_URL")
+                       or os.environ.get("REDHARVEST_LLM_BASE_URL")
                        or "").strip()
     if not explicit_url:
         if out["provider"] == base_provider and base.get("base_url"):
@@ -172,7 +172,7 @@ def resolve_llm(overrides: dict | None = None) -> dict:
             explicit_url = LLM_BASE_URLS.get(out["provider"], "")
     out["base_url"] = explicit_url
     out["model"] = str(ov.get("model") or stored.get("model")
-                       or os.environ.get("REDHARVEST_LLM_MODEL") or os.environ.get("NETI_LLM_MODEL")
+                       or os.environ.get("REDHARVEST_LLM_MODEL")
                        or base.get("model") or "").strip()
     out["timeout"] = _num(pick("timeout", default=base.get("timeout", 90)), 90.0, 2.0, 600.0)
     out["max_tokens"] = int(_num(pick("max_tokens", default=base.get("max_tokens", 2000)), 2000.0, 16.0, 64000.0))
@@ -225,10 +225,10 @@ def resolve_search(overrides: dict | None = None) -> dict:
 
     out: dict[str, Any] = {}
     out["provider"] = str(ov.get("provider") or stored.get("provider")
-                          or os.environ.get("REDHARVEST_SEARCH_PROVIDER") or os.environ.get("NETI_SEARCH_PROVIDER")
+                          or os.environ.get("REDHARVEST_SEARCH_PROVIDER")
                           or base.get("provider") or "langsearch").strip().lower()
     out["base_url"] = str(ov.get("base_url") if isinstance(ov.get("base_url"), str) else stored.get("base_url")
-                          or os.environ.get("REDHARVEST_SEARCH_BASE_URL") or os.environ.get("NETI_SEARCH_BASE_URL")
+                          or os.environ.get("REDHARVEST_SEARCH_BASE_URL")
                           or base.get("base_url") or "").strip()
     out["timeout"] = _num((ov.get("timeout") if ov.get("timeout") is not None else stored.get("timeout", base.get("timeout", 30))), 30.0, 2.0, 300.0)
     out["allow_keyless"] = bool(stored.get("allow_keyless", base.get("allow_keyless", False)))

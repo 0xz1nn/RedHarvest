@@ -8,7 +8,7 @@ Every adapter normalizes its response to the same candidate shape:
 Built-in adapters: langsearch (default), tavily, brave, serper, exa, and
 ``generic`` (any JSON endpoint configured via ``ai.search.options``).
 Register a new one with ``@register_provider``; it becomes selectable
-everywhere (config, env REDHARVEST_SEARCH_PROVIDER / legacy NETI_SEARCH_PROVIDER, Settings UI).
+everywhere (config, env REDHARVEST_SEARCH_PROVIDER, Settings UI).
 """
 from __future__ import annotations
 

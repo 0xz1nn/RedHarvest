@@ -16,7 +16,7 @@ Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) a
 | `Makefile` | setup / run / collect / test / clean / build / exe-test shortcuts. |
 | `requirements.txt` | Runtime dependencies (FastAPI, uvicorn, httpx, PyYAML, feedparser, bs4, dateutil, pywebview). |
 | `requirements-build.txt` | Build-time dependencies (PyInstaller, Pillow). |
-| `.env.example` | Template for all environment variables/tokens (`REDHARVEST_*`, GitHub, LLM, search, X, dirs; legacy `NETI_*` accepted). |
+| `.env.example` | Template for all environment variables/tokens (`REDHARVEST_*`, GitHub, LLM, search, dirs). |
 | `.gitignore` | Excludes venv, caches, `.env`, `data/`, `build/`, `dist/`. |
 | `README.md` | Complete project manual: features, tokens, pipeline, UI, API, plugins, config, testing, build, roadmap. |
 | `FILES.md` | This inventory. |
@@ -25,7 +25,7 @@ Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) a
 
 | File | Purpose |
 |---|---|
-| `sources.yaml` | App/server settings, GitHub, RSS, web_index seeds, X, CVE/NVD gate, AI defaults, `ai_discovery` settings. |
+| `sources.yaml` | App/server settings, GitHub, RSS, web_index seeds, CVE/NVD gate, AI defaults, `ai_discovery` settings. |
 | `filters.yaml` | Keyword matrix (6 categories), exclusions, scoring, URL validation, topic tagger rules. |
 | `vocab.yaml` | 172-key `arson` and `ardent` label registers (parity-checked), fixed labels, 18 topic tags, theme mapping/defaults (`default_mode: light`); legacy `hacker`/`vedanta` register names map on load. |
 | `plugins.yaml` | Plugin enable/disable + per-plugin config overrides (deep-merged over base config). |
@@ -35,7 +35,7 @@ Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) a
 | File | Purpose |
 |---|---|
 | `__init__.py` | Package init. |
-| `config.py` | YAML loading, `${ENV}` expansion, config/data/plugin paths, app settings, legacy `neti.db` → `redharvest.db` migration, `REDHARVEST_*` env lookup with `NETI_*` fallback. |
+| `config.py` | YAML loading, `${ENV}` expansion, config/data/plugin paths, app settings, `redharvest.db` path, `REDHARVEST_*` env lookup. |
 | `models.py` | `Item` contract, URL normalization, date helpers. |
 | `registry.py` | Directory plugin discovery (`redharvest_plugin_*`), base classes (`CollectorPlugin`, `FilterPlugin`, `ThemePlugin`, `OutputPlugin`), registry errors. |
 | `pipeline.py` | Sweep orchestration: collect → dedupe → filters → validate → store → report → outputs; run tracking/health; cooperative cancellation (`RunCancelled`, `cancel_refresh`, `_check_cancel`). |
@@ -44,14 +44,14 @@ Runtime folders (`data/`, `.venv/`, `build/`, `dist/`, `__pycache__/`, `.env`) a
 | `watchlist.py` | Hit computation: global substring terms + exact topic locks. |
 | `summarize.py` | Rule-based summary enrichment (AI summary becomes lead when present). |
 | `textutil.py` | Case/punctuation-tolerant term matching, phrase stripping, language heuristics. |
-| `ai_settings.py` | Provider-agnostic LLM/search/discovery settings: 12 OpenAI-compatible LLM providers with default base URLs + per-provider env keys (generic `REDHARVEST_LLM_API_KEY` plus legacy fallbacks), search providers and discovery; `data/ai.json` > env (`REDHARVEST_*` then legacy `NETI_*`) > `sources.yaml`; write-only key store, `redacted()` hints, validation/clamping, save errors wrapped as `ValueError`. |
+| `ai_settings.py` | Provider-agnostic LLM/search/discovery settings: 12 OpenAI-compatible LLM providers with default base URLs + per-provider env keys (generic `REDHARVEST_LLM_API_KEY` plus provider fallbacks), search providers and discovery; `data/ai.json` > env (`REDHARVEST_*`) > `sources.yaml`; write-only key store, `redacted()` hints, validation/clamping, save errors wrapped as `ValueError`. |
 | `ai_llm.py` | OpenAI-compatible chat client: JSON mode, reasoning-content tolerance, retries with backoff/Retry-After, quota-429 stall detection, health recording, `list_models()`, `test_llm()`. |
 | `ai_search.py` | Search adapter registry: LangSearch (`noLimit` default, freshness opt-in), Tavily, Brave, Serper, Exa, generic JSON; normalized candidates; `test_search()`; `live_search()` for custom/live queries. |
 | `ai_health.py` | Persistent AI health store (`data/ai_health.json`, no secrets): classify `auth`/`quota`/`rate_limit`/`network`/`server`/`config`/`error`, record success/failure, `snapshot()` with active alerts. |
 | `autostart.py` | Windows HKCU Run entry management (`RedHarvest`), default-on first-launch logic, remembered opt-out. |
-| `desktop_shortcut.py` | First-launch Desktop `RedHarvest.lnk` creation, marker file, `REDHARVEST_DESKTOP_DIR` override (legacy `NETI_DESKTOP_DIR` accepted). |
+| `desktop_shortcut.py` | First-launch Desktop `RedHarvest.lnk` creation, marker file, `REDHARVEST_DESKTOP_DIR` override. |
 | `prefs.py` | Persists selected register (`vocab`, legacy `hacker`/`vedanta` aliases normalized) and color mode (`mode`, `light`/`dark`, default `light`) in `data/prefs.json`; atomic writes, corrupt-file tolerant. |
-| `collector_prefs.py` | Per-collector enable/disable overrides persisted in `data/collectors.json`, layered over `config/plugins.yaml` by `pipeline.enabled_collectors` (X off by default). |
+| `collector_prefs.py` | Per-collector enable/disable overrides persisted in `data/collectors.json`, layered over `config/plugins.yaml` by `pipeline.enabled_collectors`. |
 | `topic_keywords.py` | User-managed per-topic keywords in `data/topics.json`; validates against `topic_vocab`, dedupes; `apply_to_filters()` deep-copies filter config to inject `user_<topic>` categories + topic-tagger rules at scan time without touching `config/filters.yaml`. |
 | `logging_setup.py` | Console + rotating file logger (`data/logs/collector.log`, 2 MB × 3), logger `redharvest`. |
 

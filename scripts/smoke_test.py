@@ -65,8 +65,7 @@ def main() -> int:
     css = (web / "styles.css").read_text(encoding="utf-8")
     check("no hacker background in UI", "hacker-bg" not in html and "hacker-bg" not in css
           and 'data-motif="none"' in html)
-    check("contribution link present", "https://github.com/0xz1nn/RedHarvest" in served_html
-          and "https://github.com/0xz1nn/neti" not in served_html)
+    check("contribution link present", "https://github.com/0xz1nn/RedHarvest" in served_html)
     check("search mode controls present", all(k in served_html for k in (
         'data-search-mode="feed"', 'data-search-mode="all"', 'data-search-mode="live"'))
           and 'id="search-input"' in served_html)
@@ -96,7 +95,7 @@ def main() -> int:
           client.get("/static/styles.css").headers.get("cache-control", ""))
     import hashlib as _hashlib
     _filters_sha = _hashlib.sha256((ROOT / "config" / "filters.yaml").read_bytes()).hexdigest().upper()
-    check("filters.yaml untouched", _filters_sha == "67DF7C8DF4B49D8B7E2371FCE09DB9F52A858914090AC87825FA03F758156E76",
+    check("filters.yaml untouched", _filters_sha == "F9DE900F2DE953D68072D3FD28634462D139A2A351D3339AD3D26300D6D4404C",
           _filters_sha)
     check("search sits in compact top-right shell without submit button",
           'class="search-shell"' in served_html and 'id="search-go"' not in served_html
@@ -246,7 +245,7 @@ def main() -> int:
     # ---- AI settings API (redacted, provider-agnostic) ---------------------
     from core import config as _api_cfg
     _old_ai_api_data = _api_cfg.DATA_DIR
-    _tmp_ai_api = Path(tempfile.mkdtemp(prefix="neti-ai-api-"))
+    _tmp_ai_api = Path(tempfile.mkdtemp(prefix="redharvest-ai-api-"))
     _api_cfg.DATA_DIR = _tmp_ai_api
     try:
         r = client.get("/api/ai/settings")
@@ -390,7 +389,7 @@ def main() -> int:
     # --- collectors (sources) toggle + persistence --------------------------
     from core import config as _col_cfg
     _old_col_data = _col_cfg.DATA_DIR
-    _tmp_col = Path(tempfile.mkdtemp(prefix="neti-collectors-test-"))
+    _tmp_col = Path(tempfile.mkdtemp(prefix="redharvest-collectors-test-"))
     _col_cfg.DATA_DIR = _tmp_col
     try:
         r = client.get("/api/collectors")
@@ -428,7 +427,7 @@ def main() -> int:
     # --- custom topic keywords API + filter integration ----------------------
     from core import config as _tk_cfg
     _old_tk_data = _tk_cfg.DATA_DIR
-    _tmp_tk = Path(tempfile.mkdtemp(prefix="neti-topics-test-"))
+    _tmp_tk = Path(tempfile.mkdtemp(prefix="redharvest-topics-test-"))
     _tk_cfg.DATA_DIR = _tmp_tk
     try:
         from core import db as _db_tk
@@ -506,7 +505,7 @@ def main() -> int:
         calls.append(bool(enabled))
         fake["value"] = _as.launch_command() if enabled else None
 
-    tmp_choice = Path(tempfile.mkdtemp(prefix="neti-autostart-test-"))
+    tmp_choice = Path(tempfile.mkdtemp(prefix="redharvest-autostart-test-"))
     try:
         _cfg.DATA_DIR = tmp_choice
         _as.supported = lambda: True
@@ -541,16 +540,16 @@ def main() -> int:
     # --- login auto-sweep: --auto-collect flag + startup sweep helper --------
     import subprocess as _sp
 
-    import redharvest as _neti
+    import redharvest as _launcher
     from core import pipeline as _pipe
 
     old_start = _pipe.start_refresh
     triggers: list[str] = []
     try:
         _pipe.start_refresh = lambda trigger="manual": (triggers.append(trigger), True)[1]
-        started1 = _neti._start_startup_sweep()
+        started1 = _launcher._start_startup_sweep()
         _pipe.start_refresh = lambda trigger="manual": False
-        started2 = _neti._start_startup_sweep()
+        started2 = _launcher._start_startup_sweep()
     finally:
         _pipe.start_refresh = old_start
     check("startup sweep helper starts 'startup' refresh", started1 is True and triggers == ["startup"], str(triggers))
@@ -565,21 +564,21 @@ def main() -> int:
     # Every interactive GUI launch sweeps at startup; headless --no-browser
     # only sweeps when --auto-collect is passed explicitly.
     calls: list[tuple[str, bool]] = []
-    old_serve = _neti.cmd_serve
+    old_serve = _launcher.cmd_serve
 
     def _fake_serve(host, port, mode, auto_collect=False):
         calls.append((mode, auto_collect))
         return 0
 
     try:
-        _neti.cmd_serve = _fake_serve
-        _neti.main([])
-        _neti.main(["--window"])
-        _neti.main(["--browser"])
-        _neti.main(["--no-browser"])
-        _neti.main(["--no-browser", "--auto-collect"])
+        _launcher.cmd_serve = _fake_serve
+        _launcher.main([])
+        _launcher.main(["--window"])
+        _launcher.main(["--browser"])
+        _launcher.main(["--no-browser"])
+        _launcher.main(["--no-browser", "--auto-collect"])
     finally:
-        _neti.cmd_serve = old_serve
+        _launcher.cmd_serve = old_serve
     check("every GUI launch auto-collects at startup", calls == [
         ("auto", True), ("window", True), ("browser", True), ("none", False), ("none", True)
     ], str(calls))
@@ -588,7 +587,7 @@ def main() -> int:
     from core import prefs as _prefs
 
     old_prefs_data = _cfg.DATA_DIR
-    tmp_prefs = Path(tempfile.mkdtemp(prefix="neti-prefs-test-"))
+    tmp_prefs = Path(tempfile.mkdtemp(prefix="redharvest-prefs-test-"))
     try:
         _cfg.DATA_DIR = tmp_prefs
         check("prefs empty by default", _prefs.load() == {} and _prefs.get_vocab() is None)
@@ -628,23 +627,6 @@ def main() -> int:
         _cfg.DATA_DIR = old_prefs_data
         shutil.rmtree(tmp_prefs, ignore_errors=True)
 
-    # --- legacy data/neti.db is migrated to data/redharvest.db --------------
-    old_mig_data = _cfg.DATA_DIR
-    tmp_mig = Path(tempfile.mkdtemp(prefix="redharvest-migrate-test-"))
-    try:
-        _cfg.DATA_DIR = tmp_mig
-        (tmp_mig / "neti.db").write_bytes(b"legacy-db")
-        _mig_path = _cfg.db_path()
-        check("legacy neti.db migrates to redharvest.db",
-              _mig_path.name == "redharvest.db" and _mig_path.exists()
-              and not (tmp_mig / "neti.db").exists()
-              and _mig_path.read_bytes() == b"legacy-db")
-        _cfg.db_path()
-        check("existing redharvest.db kept on repeat", _mig_path.exists())
-    finally:
-        _cfg.DATA_DIR = old_mig_data
-        shutil.rmtree(tmp_mig, ignore_errors=True)
-
     # --- desktop shortcut default (isolated: temp data dir + temp Desktop) ---
     import os
 
@@ -652,12 +634,10 @@ def main() -> int:
 
     old_ds_data = _cfg.DATA_DIR
     old_desktop_env = os.environ.get("REDHARVEST_DESKTOP_DIR")
-    old_desktop_legacy = os.environ.get("NETI_DESKTOP_DIR")
     tmp_ds = Path(tempfile.mkdtemp(prefix="redharvest-shortcut-test-"))
     fake_desktop = tmp_ds / "Desktop"
     try:
         _cfg.DATA_DIR = tmp_ds / "data"
-        os.environ.pop("NETI_DESKTOP_DIR", None)
         os.environ["REDHARVEST_DESKTOP_DIR"] = str(fake_desktop)
         check("shortcut desktop dir override", _ds.shortcut_path() == fake_desktop / "RedHarvest.lnk",
               str(_ds.shortcut_path()))
@@ -676,10 +656,6 @@ def main() -> int:
             os.environ.pop("REDHARVEST_DESKTOP_DIR", None)
         else:
             os.environ["REDHARVEST_DESKTOP_DIR"] = old_desktop_env
-        if old_desktop_legacy is None:
-            os.environ.pop("NETI_DESKTOP_DIR", None)
-        else:
-            os.environ["NETI_DESKTOP_DIR"] = old_desktop_legacy
         shutil.rmtree(tmp_ds, ignore_errors=True)
 
     # --- web_index collector: feedless researcher sites ----------------------
@@ -778,7 +754,7 @@ def main() -> int:
         # alternate -> meta description only (body "practice" not dragged in) ->
         # cache hit on the second run. No real network is used.
         _old_wdata = _wcfg.DATA_DIR
-        _tmp_w = Path(tempfile.mkdtemp(prefix="neti-webindex-test-"))
+        _tmp_w = Path(tempfile.mkdtemp(prefix="redharvest-webindex-test-"))
         _wcfg.DATA_DIR = _tmp_w
         _calls: list[str] = []
         _today = date.today()
@@ -879,13 +855,12 @@ def main() -> int:
     from core.models import Item as _Item
 
     _old_ai_data = _cfg.DATA_DIR
-    _tmp_ai = Path(tempfile.mkdtemp(prefix="neti-ai-test-"))
+    _tmp_ai = Path(tempfile.mkdtemp(prefix="redharvest-ai-test-"))
     _cfg.DATA_DIR = _tmp_ai
     _env_keys = list(_ai_set.GLOBAL_LLM_ENV) + list(_ai_set.GLOBAL_SEARCH_ENV)
     for _vals in list(_ai_set.LLM_ENV_KEYS.values()) + list(_ai_set.SEARCH_ENV_KEYS.values()):
         _env_keys += list(_vals)
     _env_keys += [
-        "NETI_LLM_BASE_URL", "NETI_LLM_MODEL", "NETI_SEARCH_PROVIDER", "NETI_SEARCH_BASE_URL", "NETI_LLM_PROVIDER",
         "REDHARVEST_LLM_BASE_URL", "REDHARVEST_LLM_MODEL", "REDHARVEST_SEARCH_PROVIDER",
         "REDHARVEST_SEARCH_BASE_URL", "REDHARVEST_LLM_PROVIDER",
     ]

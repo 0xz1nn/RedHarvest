@@ -2342,7 +2342,7 @@
     }
 
     const readLocal = (key) => {
-      try { return localStorage.getItem("redharvest_" + key) || localStorage.getItem("neti_" + key); } catch (e) { return null; }
+      try { return localStorage.getItem("redharvest_" + key); } catch (e) { return null; }
     };
     let saved = null;
     try { saved = readLocal("vocab"); } catch (e) { saved = null; }

@@ -3,7 +3,6 @@
 #   .\run.ps1 collect      run one collection cycle and exit
 #   .\run.ps1 test         run the smoke test suite (if present)
 # Environment overrides: REDHARVEST_HOST, REDHARVEST_PORT, GITHUB_TOKEN, REDHARVEST_LLM_API_KEY
-# (legacy NETI_HOST / NETI_PORT are still accepted)
 param(
   [Parameter(Position = 0)]
   [string]$Command = "serve",
@@ -54,8 +53,8 @@ switch ($Command) {
   }
   "serve" {
     $settings = & $venvPy -c "from core.config import app_settings; s=app_settings(); print(s['host']); print(s['port'])"
-    $hostAddr = if ($env:REDHARVEST_HOST) { $env:REDHARVEST_HOST } elseif ($env:NETI_HOST) { $env:NETI_HOST } else { $settings[0] }
-    $portNum  = if ($env:REDHARVEST_PORT) { $env:REDHARVEST_PORT } elseif ($env:NETI_PORT) { $env:NETI_PORT } else { $settings[1] }
+    $hostAddr = if ($env:REDHARVEST_HOST) { $env:REDHARVEST_HOST } else { $settings[0] }
+    $portNum  = if ($env:REDHARVEST_PORT) { $env:REDHARVEST_PORT } else { $settings[1] }
     Write-Host "[redharvest] serving on http://${hostAddr}:${portNum}"
     & $venvPy -m uvicorn web.server:app --host $hostAddr --port $portNum @Rest
     exit $LASTEXITCODE

@@ -30,7 +30,7 @@ def supported() -> bool:
 
 def desktop_dir() -> Path:
     """Resolve the user's Desktop (honours OneDrive/folder redirection)."""
-    override = os.environ.get("REDHARVEST_DESKTOP_DIR") or os.environ.get("NETI_DESKTOP_DIR")
+    override = os.environ.get("REDHARVEST_DESKTOP_DIR")
     if override:
         return Path(override).expanduser()
     if supported():

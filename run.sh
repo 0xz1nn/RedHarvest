@@ -4,7 +4,6 @@
 #   ./run.sh collect      run one collection cycle and exit (for cron / systemd)
 #   ./run.sh test         run the smoke test suite (if present)
 # Environment overrides: REDHARVEST_HOST, REDHARVEST_PORT, GITHUB_TOKEN, REDHARVEST_LLM_API_KEY
-# (legacy NETI_HOST / NETI_PORT are still accepted)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -43,8 +42,8 @@ case "$cmd" in
   serve|web)
     shift || true
     read -r HOST PORT < <("$PY" -c "from core.config import app_settings; s=app_settings(); print(s['host'], s['port'])")
-    HOST="${REDHARVEST_HOST:-${NETI_HOST:-$HOST}}"
-    PORT="${REDHARVEST_PORT:-${NETI_PORT:-$PORT}}"
+    HOST="${REDHARVEST_HOST:-$HOST}"
+    PORT="${REDHARVEST_PORT:-$PORT}"
     echo "[redharvest] serving on http://${HOST}:${PORT}"
     exec "$PY" -m uvicorn web.server:app --host "$HOST" --port "$PORT" "$@"
     ;;

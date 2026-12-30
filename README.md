@@ -21,8 +21,6 @@
 
 Everything runs locally: Python and FastAPI on the back end, vanilla HTML/CSS/JS on the front end, SQLite for storage — no Node build step, no cloud account, no telemetry. Your API keys stay on your machine, the database is a single file, and the UI works with zero configuration.
 
-> RedHarvest is the successor to **Neti** (*neti neti* — "not this, not this" — discarding what a thing is not until only the signal remains). Existing installs are upgraded in place: `data/neti.db` migrates automatically to `data/redharvest.db`, legacy `NETI_*` environment variables are still read as a fallback, and old `neti_*` browser keys are read when `redharvest_*` keys are absent.
-
 ---
 
 ## Why RedHarvest?
@@ -153,12 +151,12 @@ The settings API is write-only for secrets: it returns a masked hint and whether
 
 | Credential | What it unlocks | Environment variables |
 |---|---|---|
-| **LLM API key** | AI triage filter, daily query planner | Generic `REDHARVEST_LLM_API_KEY` (legacy `NETI_LLM_API_KEY`), or per-provider keys: `TOKENROUTER_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY` (Ollama is local/keyless) |
-| **LLM provider / endpoint / model** | 12 OpenAI-compatible providers | `REDHARVEST_LLM_PROVIDER`, `REDHARVEST_LLM_BASE_URL`, `REDHARVEST_LLM_MODEL` (legacy `NETI_*` accepted) |
-| **Search API key** | AI web-search discovery and Live web search | `REDHARVEST_SEARCH_API_KEY` (legacy `NETI_SEARCH_API_KEY`) or provider-specific: `LANGSEARCH_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY` / `BRAVE_SEARCH_API_KEY`, `SERPER_API_KEY`, `EXA_API_KEY` |
-| **Search provider** | `langsearch` (default), `tavily`, `brave`, `serper`, `exa`, `generic` | `REDHARVEST_SEARCH_PROVIDER`, `REDHARVEST_SEARCH_BASE_URL` (legacy `NETI_SEARCH_*`) |
+| **LLM API key** | AI triage filter, daily query planner | Generic `REDHARVEST_LLM_API_KEY`, or per-provider keys: `TOKENROUTER_API_KEY`, `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY` (Ollama is local/keyless) |
+| **LLM provider / endpoint / model** | 12 OpenAI-compatible providers | `REDHARVEST_LLM_PROVIDER`, `REDHARVEST_LLM_BASE_URL`, `REDHARVEST_LLM_MODEL` |
+| **Search API key** | AI web-search discovery and Live web search | `REDHARVEST_SEARCH_API_KEY` or provider-specific: `LANGSEARCH_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY` / `BRAVE_SEARCH_API_KEY`, `SERPER_API_KEY`, `EXA_API_KEY` |
+| **Search provider** | `langsearch` (default), `tavily`, `brave`, `serper`, `exa`, `generic` | `REDHARVEST_SEARCH_PROVIDER`, `REDHARVEST_SEARCH_BASE_URL` |
 | **GitHub PAT** | Higher search limits, reliable GitHub Security Advisories, optional code search | `GITHUB_TOKEN` |
-| **Server / paths** | Bind address, alternate directories | `REDHARVEST_HOST`, `REDHARVEST_PORT`, `REDHARVEST_CONFIG_DIR`, `REDHARVEST_DATA_DIR`, `REDHARVEST_PLUGINS_DIR`, `REDHARVEST_DESKTOP_DIR` (legacy `NETI_*` accepted) |
+| **Server / paths** | Bind address, alternate directories | `REDHARVEST_HOST`, `REDHARVEST_PORT`, `REDHARVEST_CONFIG_DIR`, `REDHARVEST_DATA_DIR`, `REDHARVEST_PLUGINS_DIR`, `REDHARVEST_DESKTOP_DIR` |
 
 - **Saving keys in the UI:** enter a key and press **Test**, **Fetch models**, or **Save** — successful Test/Fetch Models calls persist the form settings too, so a key is never lost just because you tested it instead of pressing Save. Saved keys clear from the input and show a masked hint; **Clear key** removes the stored key. Save/clear feedback is shown inline.
 - **Default LLM:** `openai_compatible` → TokenRouter (`https://api.tokenrouter.com/v1`) with `deepseek/deepseek-v4.1-flash-1214-free`. Legacy `TOKENROUTER_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` still work as fallbacks for this provider. Pick another provider in Settings and the base URL switches to its default endpoint (e.g. Ollama at `http://localhost:11434/v1`, keyless).
@@ -394,9 +392,9 @@ Enable it in `config/plugins.yaml` (or rely on its manifest default) and add its
 
 ### Runtime data
 
-Runtime state lives in `data/` next to the executable or project root (override with `REDHARVEST_DATA_DIR`, legacy `NETI_DATA_DIR` accepted) and is excluded from version control:
+Runtime state lives in `data/` next to the executable or project root (override with `REDHARVEST_DATA_DIR`) and is excluded from version control:
 
-- `redharvest.db` — SQLite WAL database (`items`, `watchlist`, `saved`, `source_health`, `runs`, `meta`); a legacy `neti.db` is migrated automatically on first start
+- `redharvest.db` — SQLite WAL database (`items`, `watchlist`, `saved`, `source_health`, `runs`, `meta`)
 - `ai.json` — local AI settings and keys (write-only via the API)
 - `ai_health.json` — last AI health per section, no secrets
 - `prefs.json` — selected register (`vocab`) and color mode (`mode`); plus `autostart.json`, `desktop_shortcut.json`

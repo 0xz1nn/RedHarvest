@@ -22,7 +22,7 @@ When frozen (RedHarvest.exe):
     the executable so they can be edited there
   * data/ (SQLite DB, reports, exports, logs, cache) is created next to the exe
   * REDHARVEST_HOST / REDHARVEST_PORT / REDHARVEST_DATA_DIR / REDHARVEST_CONFIG_DIR / GITHUB_TOKEN
-    still apply (legacy NETI_* names are also accepted)
+    still apply
 """
 from __future__ import annotations
 
@@ -124,9 +124,9 @@ def _wait_until_ready(url: str, timeout: float = 20.0, server=None) -> bool:
     health = url.rstrip("/") + "/api/health"
     while time.time() < deadline:
         # Only trust the health response once our own uvicorn server is up.
-        # Without this, an older app already listening on the same port (for
-        # example the legacy Neti.exe on 8787) would answer /api/health and
-        # the desktop window would show that stale UI instead of RedHarvest.
+        # Without this, an older app already listening on the same port
+        # would answer /api/health and the desktop window would show that
+        # stale UI instead of RedHarvest.
         if server is not None and not getattr(server, "started", False):
             time.sleep(0.1)
             continue
@@ -144,7 +144,7 @@ def _port_available(host: str, port: int) -> bool:
 
     A bind probe is not reliable on Windows (SO_REUSEADDR lets a second
     socket bind an occupied port), so probe by connecting instead. This
-    detects a stale legacy Neti server still holding the default port.
+    detects another server still holding the default port.
     """
     probe_host = "127.0.0.1" if host in ("0.0.0.0", "") else ("::1" if host == "::" else host)
     try:
@@ -222,23 +222,22 @@ def cmd_serve(
     from core.config import DATA_DIR, app_settings
 
     cfg = app_settings()
-    host = host_override or (os.environ.get("REDHARVEST_HOST") or os.environ.get("NETI_HOST")) or cfg.get("host", "127.0.0.1")
+    host = host_override or os.environ.get("REDHARVEST_HOST") or cfg.get("host", "127.0.0.1")
     explicit_port = bool(
         port_override
         or os.environ.get("REDHARVEST_PORT")
-        or os.environ.get("NETI_PORT")
     )
-    port = int(port_override or (os.environ.get("REDHARVEST_PORT") or os.environ.get("NETI_PORT")) or cfg.get("port", 8787))
+    port = int(port_override or os.environ.get("REDHARVEST_PORT") or cfg.get("port", 8787))
 
-    # If the default port is taken (another RedHarvest, or a still-running
-    # legacy Neti.exe on 8787), move to the next free port instead of letting
-    # the desktop window connect to that other server and display its old UI.
+    # If the default port is taken (another RedHarvest instance), move to the
+    # next free port instead of letting the desktop window connect to that
+    # other server and display its old UI.
     if not _port_available(host, port):
         alt = _find_free_port(host, port + 1) if not explicit_port else None
         if alt is None:
             msg = (
                 f"port {port} on {host} is already in use. "
-                "Close the other RedHarvest/Neti window or pass --port <free-port>."
+                "Close the other RedHarvest window or pass --port <free-port>."
             )
             print(f"[redharvest] {msg}", file=sys.stderr)
             if _frozen():

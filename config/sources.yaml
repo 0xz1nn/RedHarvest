@@ -257,9 +257,9 @@ cve:
 # -----------------------------------------------------------------------------
 # Defaults only; credentials are NEVER stored here. Resolution order:
 #   data/ai.json (Settings UI)  >  environment variables  >  this section.
-# LLM env:    REDHARVEST_LLM_API_KEY (or legacy NETI_LLM_API_KEY / TOKENROUTER_API_KEY /
+# LLM env:    REDHARVEST_LLM_API_KEY (or provider keys TOKENROUTER_API_KEY /
 #             DEEPSEEK_API_KEY / OPENAI_API_KEY), REDHARVEST_LLM_BASE_URL, REDHARVEST_LLM_MODEL
-# Search env: REDHARVEST_SEARCH_API_KEY (or legacy NETI_SEARCH_API_KEY / LANGSEARCH_API_KEY /
+# Search env: REDHARVEST_SEARCH_API_KEY (or LANGSEARCH_API_KEY /
 #             TAVILY_API_KEY / BRAVE_API_KEY / SERPER_API_KEY / EXA_API_KEY),
 #             REDHARVEST_SEARCH_PROVIDER, REDHARVEST_SEARCH_BASE_URL
 ai:
