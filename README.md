@@ -15,6 +15,9 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
 </p>
 
+![RedHarvest](./assets/RedHarvest.gif)
+
+
 ---
 
 **RedHarvest** gathers offensive-security and security-research signal from GitHub, security blogs, feedless researcher sites, CVE feeds and AI-assisted web search. It deduplicates, filters, tags, scores and validates every candidate, stores what survives in SQLite, and serves the result through a fast single-page research UI.
