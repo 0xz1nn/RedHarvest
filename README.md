@@ -12,6 +12,7 @@
   <a href="../../actions/workflows/build-exe.yml"><img src="../../actions/workflows/build-exe.yml/badge.svg" alt="Build Neti.exe"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-3776AB" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Platforms">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License"></a>
 </p>
 
 ---
@@ -400,7 +401,7 @@ The server is separate from collection, so scheduled sweeps are simple:
 - **Discovery is bounded by design.** There is no internet-wide crawling; candidates, probes, listings, LLM calls and query counts all have limits and caches. A brand-new blog that is never seeded, never indexed and never linked from anything crawled has no path in — add it to `web_index.seeds` or custom queries for guaranteed coverage.
 - **Heuristics and third parties can be wrong.** Filters can misclassify, and search providers, GitHub, NVD and feeds can rate-limit or go down. Neti records warnings and degrades gracefully rather than failing the whole sweep.
 - **Windows executable is Windows-only.** Build on Linux or macOS with `build.sh` for other platforms.
-- **License:** no license file has been added yet. Add one before distributing or accepting external contributions.
+- **License:** released under the [MIT License](LICENSE).
 
 ## Roadmap
 
